@@ -1,0 +1,19 @@
+{
+  "account_id": "acc_123",
+  "order_timestamp": "2026-11-15T10:00:00Z",
+  "ip": "192.168.1.45",
+  "device_hash": "dev_abc987",
+  "product_id": "prod_55",
+  "expected_features": {
+    "acc_age_days": 15,
+    "linked_accounts_count": 3,
+    "linked_bad_acc_share": 0.66,
+    "own_bans_count": 0,
+    "linked_bans_count": 2,
+    "smoothed_buyout_share": 0.35,
+    "total_orders_hist": 5,
+    "is_product_rare": true
+  },
+  "expected_label": "serial_non_buyout",
+  "test_scenario": "Аккаунт создан 15 дней назад, связан с 3 аккаунтами (2 из них забанены), низкая доля выкупа (0.35), серийные невыкупы"
+}

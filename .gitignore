@@ -1,0 +1,26 @@
+# Виртуальное окружение (не коммитим!)
+.venv/
+venv/
+env/
+
+# Данные (большие файлы)
+data/raw/
+data/processed/*.parquet
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
