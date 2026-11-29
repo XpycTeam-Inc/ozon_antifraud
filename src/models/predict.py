@@ -1,6 +1,9 @@
 """
 Инференс модели. Используется в API.
-Загружает модель и энкодер из artifacts.
+Соответствует API-контракту v0.1:
+- probability = 1 - P(normal)
+- scheme_type = None для pass
+- Возвращает версии артефактов
 """
 
 from typing import Dict, List
@@ -8,13 +11,14 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import pandas as pd
 
 from src.models.class_mapping import (
     CLASS_MAPPING,
-    CLASS_NAMES,
     PRIORITY_MAPPING,
     SCHEME_DESCRIPTIONS,
 )
+from src.core.versions import MODEL_VERSION, FEATURE_VERSION, CLASS_MAPPING_VERSION
 
 
 class ModelPredictor:
@@ -23,11 +27,11 @@ class ModelPredictor:
     def __init__(self, model_path: str, le_path: str):
         self.model = joblib.load(model_path)
         self.le = joblib.load(le_path)
-        self.class_names = list(CLASS_MAPPING.values())
+        self.class_names = list(self.le.classes_)
 
-    def predict(self, X) -> List[Dict]:
+    def predict(self, X: pd.DataFrame) -> List[Dict]:
         """
-        Предсказание для батча. Возвращает список словарей с полями API-контракта.
+        Предсказание для батча. Возвращает список словарей по API-контракту.
         """
         proba = self.model.predict_proba(X)
         pred_encoded = self.model.predict(X)
@@ -36,20 +40,40 @@ class ModelPredictor:
         results = []
         for i, label in enumerate(pred_labels):
             label = str(label)
-            probabilities = {
+
+            # КОНТРАКТ: probability = 1 - P(normal)
+            normal_idx = self.class_names.index("normal")
+            fraud_probability = float(1.0 - proba[i, normal_idx])
+
+            class_probs = {
                 cls: float(proba[i, j])
                 for j, cls in enumerate(self.class_names)
             }
+
+            # Логика decision и scheme_type
+            threshold = 0.7
+            if label == "normal" or fraud_probability < threshold:
+                decision = "pass"
+                priority = "none"
+                final_scheme = None
+            else:
+                decision = "review"
+                priority = PRIORITY_MAPPING.get(label, "low")
+                final_scheme = label
+
             results.append({
-                "scheme_type": label if label != "normal" else "не определён",
-                "decision": "review" if label != "normal" else "pass",
-                "priority": PRIORITY_MAPPING.get(label, "low"),
-                "probability": float(max(proba[i])),
-                "class_probabilities": probabilities,
+                "decision": decision,
+                "priority": priority,
+                "scheme_type": final_scheme,
+                "probability": fraud_probability,
+                "class_probabilities": class_probs,
                 "description": SCHEME_DESCRIPTIONS.get(label, ""),
+                "model_version": MODEL_VERSION,
+                "feature_version": FEATURE_VERSION,
+                "class_mapping_version": CLASS_MAPPING_VERSION,
             })
         return results
 
-    def predict_single(self, x) -> Dict:
+    def predict_single(self, x: pd.DataFrame) -> Dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
