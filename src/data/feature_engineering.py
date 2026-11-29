@@ -11,18 +11,25 @@ import numpy as np
 
 # Контракт признаков — единый список для обучения и API
 FEATURE_COLUMNS = [
-    "accounts_per_ip",
     "account_age_days",
-    "order_count_history",
-    "buyout_rate",
-    "ban_count_self",
-    "ban_count_linked",
-    "pvz_incident_count",
+    "order_count_before_order",
+    "buyout_rate_smoothed",
+    "refusal_at_opening_rate_90d",
+    "empty_parcel_client_fault_count_180d",
+    "substitution_client_fault_count_180d",
     "pvz_fault_client_rate",
-    "device_fraud_account",
-    "repeat_after_ban_flag",
-    "item_rarity",
-    "days_since_ban",
+    "ban_count_self",
+    "days_since_own_ban",
+    "related_accounts_count_ip_30d",
+    "related_accounts_count_device_30d",
+    "related_bans_count",
+    "days_since_related_ban",
+    "linked_bad_acc_share",
+    "device_previously_used_by_fraud",
+    "ip_previously_used_by_fraud",
+    "product_rarity_score",
+    "variant_rarity_score",
+    "same_product_or_variant_after_related_ban",
 ]
 
 

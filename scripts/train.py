@@ -29,6 +29,21 @@ from src.models.evaluate import save_metrics_report
 from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, DATE_COLUMN, NUM_CLASSES
 from src.data.feature_engineering import compute_features, FEATURE_COLUMNS
 
+def load_data():
+    """Загрузка данных. Приоритет: parquet от DE, fallback: синтетика."""
+    features_path = Path("data/processed/features_final.parquet")
+    labels_path = Path("data/processed/labels_final.parquet")
+    
+    if features_path.exists() and labels_path.exists():
+        print("Loading data from DE parquet...")
+        features = pd.read_parquet(features_path)
+        labels = pd.read_parquet(labels_path)
+        df = features.merge(labels, on=['order_id', 'account_id'], how='left')
+        return df
+    else:
+        print("Parquet not found, using synthetic data...")
+        return generate_synthetic_data(n_samples=5000)
+
 def generate_synthetic_data(n_samples: int = 5000) -> pd.DataFrame:
     """Синтетические данные для тестирования пайплайна."""
     np.random.seed(42)
@@ -60,7 +75,6 @@ def generate_synthetic_data(n_samples: int = 5000) -> pd.DataFrame:
 
     return df
 
-
 def main(model_config_path: str):
     print("=" * 60)
     print("OZON Antifraud - Multiclass Training Pipeline")
@@ -75,7 +89,7 @@ def main(model_config_path: str):
 
     # 2. Загрузка данных
     print("\n[2/7] Generating synthetic data...")
-    raw_df = generate_synthetic_data(n_samples=5000)
+    raw_df = load_data()
     print(f"      Raw shape: {raw_df.shape}")
     print(f"      Class distribution: {raw_df[LABEL_COLUMN].value_counts().to_dict()}")
 
