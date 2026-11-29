@@ -1,19 +1,40 @@
 {
-  "account_id": "acc_123",
-  "order_timestamp": "2026-11-15T10:00:00Z",
-  "ip": "192.168.1.45",
-  "device_hash": "dev_abc987",
-  "product_id": "prod_55",
-  "expected_features": {
-    "acc_age_days": 15,
-    "linked_accounts_count": 3,
-    "linked_bad_acc_share": 0.66,
-    "own_bans_count": 0,
-    "linked_bans_count": 2,
-    "smoothed_buyout_share": 0.35,
-    "total_orders_hist": 5,
-    "is_product_rare": true
+  "order_id": "ord_123456789",
+  "decision": "review",
+  "source": "ml",
+  "priority": "high",
+  "scheme_type": "serial_refusal_nonbuyout",
+  "probability": 0.87,
+  "class_probabilities": {
+    "normal": 0.13,
+    "repeat_after_ban": 0.05,
+    "empty_parcel": 0.02,
+    "parcel_substitution": 0.10,
+    "serial_refusal_nonbuyout": 0.65,
+    "other_fraud": 0.05
   },
-  "expected_label": "serial_non_buyout",
-  "test_scenario": "Аккаунт создан 15 дней назад, связан с 3 аккаунтами (2 из них забанены), низкая доля выкупа (0.35), серийные невыкупы"
+  "anomaly_score": null,
+  "reasons": [
+    {
+      "feature": "linked_bad_acc_share",
+      "value": 0.66,
+      "norm": "обычно ниже 0.15",
+      "explanation": "66% аккаунтов на этом ip_hash имеют активные баны"
+    },
+    {
+      "feature": "smoothed_buyout_share",
+      "value": 0.35,
+      "norm": "обычно выше 0.70",
+      "explanation": "Историческая доля выкупа критически низкая с учётом затухания"
+    },
+    {
+      "feature": "own_bans_count",
+      "value": 1,
+      "norm": "0",
+      "explanation": "Аккаунт уже имеет историю блокировок до момента заказа"
+    }
+  ],
+  "model_version": "xgboost_multiclass_v2.1",
+  "feature_version": "v1.2.0-pit-strict",
+  "class_mapping_version": "v0.1"
 }
