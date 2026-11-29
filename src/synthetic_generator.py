@@ -21,84 +21,54 @@ def generate_synthetic_data(n_samples=1000):
     for i, scheme in enumerate(schemes):
         aid = f"acc_{i}"
         created_at = datetime(2026, 1, 1) + timedelta(days=np.random.randint(0, 300))
-        accounts.append({
-            'account_id': aid, 
-            'created_at': created_at, 
-            'scheme_type': scheme
-        })
+        accounts.append({'account_id': aid, 'created_at': created_at, 'scheme_type': scheme})
         
         order_time = created_at + timedelta(days=np.random.randint(1, 50))
         oid = f"ord_{i}"
+        pid = f"prod_{np.random.randint(1, 20)}" # Ограничим кол-во товаров для теста rarity
+        vid = f"var_{np.random.randint(1, 50)}"
         
         status = 'bought'
         fault_side = 'client'
+        case_type = None
         
         if scheme == 'serial_refusal_nonbuyout':
             status = 'returned'
+            case_type = 'refusal'
         elif scheme == 'parcel_substitution':
             status = 'returned'
             fault_side = 'client'
+            case_type = 'substitution'
         elif scheme == 'empty_parcel':
             status = 'returned'
-            fault_side = 'pvz' # Важно: вина ПВЗ, не снижает траст клиента
+            fault_side = 'pvz' # Важно: вина ПВЗ
+            case_type = 'empty_parcel'
         elif scheme == 'repeat_after_ban':
-            bans.append({
-                'ban_id': f"ban_{i}", 
-                'account_id': aid, 
-                'banned_at': created_at - timedelta(days=10), 
-                'reason': 'fraud',
-                'is_active': True
-            })
+            bans.append({'ban_id': f"ban_{i}", 'account_id': aid, 'banned_at': created_at - timedelta(days=15), 'reason': 'fraud'})
         elif scheme == 'other_fraud':
             status = 'returned'
             fault_side = 'seller'
             
         orders.append({
-            'order_id': oid, 
-            'account_id': aid, 
-            'created_at': order_time,
-            'product_id': f"prod_{np.random.randint(1,100)}", 
-            'variant_id': f"var_{np.random.randint(1,500)}",
-            'pvz_id': f"pvz_{np.random.randint(1,50)}", 
-            'seller_id': f"sel_{np.random.randint(1,20)}",
+            'order_id': oid, 'account_id': aid, 'created_at': order_time,
+            'product_id': pid, 'variant_id': vid,
+            'pvz_id': f"pvz_{np.random.randint(1, 50)}", 'seller_id': f"sel_{np.random.randint(1, 20)}",
             'status': status
         })
         
-        # ГЕНЕРИРУЕМ ТОЛЬКО ХЭШИ (ip_hash, device_hash), raw-данные запрещены контрактом
-        raw_ip = f"192.168.1.{np.random.randint(1,255)}"
+        raw_ip = f"192.168.1.{np.random.randint(1, 255)}"
         ip_hash = hashlib.sha256(raw_ip.encode()).hexdigest()[:16]
-        
-        raw_dev = f"dev_{np.random.randint(1,1000)}"
+        raw_dev = f"dev_{np.random.randint(1, 1000)}"
         dev_hash = hashlib.sha256(raw_dev.encode()).hexdigest()[:16]
         
-        ip_events.append({
-            'event_id': f"ipe_{i}", 
-            'account_id': aid, 
-            'ip_hash': ip_hash, 
-            'event_time': order_time - timedelta(hours=1)
-        })
+        ip_events.append({'event_id': f"ipe_{i}", 'account_id': aid, 'ip_hash': ip_hash, 'event_time': order_time - timedelta(hours=1)})
+        dev_events.append({'event_id': f"de_{i}", 'account_id': aid, 'device_hash': dev_hash, 'event_time': order_time - timedelta(hours=1)})
         
-        dev_events.append({
-            'event_id': f"de_{i}", 
-            'account_id': aid, 
-            'device_hash': dev_hash, 
-            'event_time': order_time - timedelta(hours=1)
-        })
-        
-        if scheme in ['empty_parcel', 'parcel_substitution']:
+        if case_type:
             pvz_cases.append({
-                'case_id': f"case_{i}", 
-                'order_id': oid, 
-                'pvz_id': f"pvz_{np.random.randint(1,50)}", 
-                'fault_side': fault_side, 
-                'created_at': order_time + timedelta(days=3)
+                'case_id': f"case_{i}", 'order_id': oid, 'pvz_id': f"pvz_{np.random.randint(1, 50)}",
+                'case_type': case_type, 'fault_side': fault_side, 
+                'opened_at': order_time + timedelta(days=3) # Открыт ПОСЛЕ заказа, но учтём это в PIT
             })
 
-    return (
-        pd.DataFrame(accounts), 
-        pd.DataFrame(orders), 
-        pd.DataFrame(ip_events), 
-        pd.DataFrame(dev_events), 
-        pd.DataFrame(bans), 
-        pd.DataFrame(pvz_cases)
-    )
+    return pd.DataFrame(accounts), pd.DataFrame(orders), pd.DataFrame(ip_events), pd.DataFrame(dev_events), pd.DataFrame(bans), pd.DataFrame(pvz_cases)
