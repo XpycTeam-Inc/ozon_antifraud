@@ -1,111 +1,140 @@
-"""
-ОБЩИЙ модуль feature engineering.
-Используется и для обучения, и для API (требование ТЗ).
-Все признаки считаются только по данным ДО момента заказа.
-IP и device приходят хэшем — сырые значения не используются.
-"""
-
 import pandas as pd
 import numpy as np
 
+def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_events, bans, pvz_cases):
+    """Расчёт 19 признаков строго по Feature Contract v1.1"""
+    T = order_row['created_at']
+    aid = order_row['account_id']
+    pid = order_row['product_id']
+    vid = order_row.get('variant_id', pid)
+    
+    features = {}
+    
+    # 1. account_age_days
+    acc_created = accounts.loc[accounts['account_id'] == aid, 'created_at'].values[0]
+    features['account_age_days'] = int((T - acc_created).days)
+    
+    # Фильтр истории заказов строго до T (Point-in-Time)
+    hist_orders = orders_hist[(orders_hist['account_id'] == aid) & (orders_hist['created_at'] < T)].copy()
+    
+    # 2. order_count_before_order
+    features['order_count_before_order'] = len(hist_orders)
+    
+    # 3. buyout_rate_smoothed (учёт fault_side)
+    if len(hist_orders) > 0:
+        hist_with_cases = hist_orders.merge(pvz_cases[['order_id', 'fault_side']], on='order_id', how='left')
+        hist_with_cases['fault_side'] = hist_with_cases['fault_side'].fillna('client')
+        # Хороший исход: выкуп ИЛИ вина не клиента
+        is_good = (hist_with_cases['status'] == 'bought') | (~hist_with_cases['fault_side'].isin(['client']))
+        # Сглаживание Лапласа
+        features['buyout_rate_smoothed'] = float((is_good.sum() + 1) / (len(hist_with_cases) + 2))
+    else:
+        features['buyout_rate_smoothed'] = 0.5
+        
+    # 4, 5, 6, 7. PVZ-кейсы (строго до T)
+    # Теперь кейсы открываются ДО следующего заказа, поэтому попадают в PIT-окно
+    hist_cases = pvz_cases[(pvz_cases['order_id'].isin(hist_orders['order_id'])) & (pvz_cases['opened_at'] < T)].copy()
+    
+    total_cases = len(hist_cases)
+    client_cases = len(hist_cases[hist_cases['fault_side'] == 'client'])
+    refusal_cases = len(hist_cases[hist_cases['case_type'] == 'refusal'])
+    
+    # 4. refusal_at_opening_rate_90d
+    T_90 = T - pd.Timedelta(days=90)
+    hist_cases_90d = hist_cases[hist_cases['opened_at'] >= T_90]
+    attempts_90d = len(hist_orders[hist_orders['created_at'] >= T_90])
+    refusals_90d = len(hist_cases_90d[hist_cases_90d['case_type'] == 'refusal'])
+    features['refusal_at_opening_rate_90d'] = float(refusals_90d / attempts_90d) if attempts_90d > 0 else 0.0
+    
+    # 5. empty_parcel_client_fault_count_180d
+    T_180 = T - pd.Timedelta(days=180)
+    hist_cases_180d = hist_cases[hist_cases['opened_at'] >= T_180]
+    features['empty_parcel_client_fault_count_180d'] = len(hist_cases_180d[(hist_cases_180d['case_type'] == 'empty_parcel') & (hist_cases_180d['fault_side'] == 'client')])
+    
+    # 6. substitution_client_fault_count_180d
+    features['substitution_client_fault_count_180d'] = len(hist_cases_180d[(hist_cases_180d['case_type'] == 'substitution') & (hist_cases_180d['fault_side'] == 'client')])
+    
+    # 7. pvz_fault_client_rate
+    features['pvz_fault_client_rate'] = float(client_cases / total_cases) if total_cases > 0 else 0.0
+    
+    # 8, 9. Собственные баны
+    self_bans = bans[(bans['account_id'] == aid) & (bans['banned_at'] < T)]
+    features['ban_count_self'] = len(self_bans)
+    if len(self_bans) > 0:
+        features['days_since_own_ban'] = float((T - self_bans['banned_at'].max()).days)
+    else:
+        features['days_since_own_ban'] = 9999.0 # Sentinel
+        
+    # 10, 11. Связанные аккаунты (окно 30 дней)
+    T_30 = T - pd.Timedelta(days=30)
+    my_ips = ip_events[(ip_events['account_id'] == aid) & (ip_events['event_time'] >= T_30) & (ip_events['event_time'] < T)]['ip_hash'].unique()
+    my_devs = dev_events[(dev_events['account_id'] == aid) & (dev_events['event_time'] >= T_30) & (dev_events['event_time'] < T)]['device_hash'].unique()
+    
+    linked_ip = ip_events[(ip_events['ip_hash'].isin(my_ips)) & (ip_events['event_time'] >= T_30) & (ip_events['event_time'] < T)]['account_id'].unique()
+    linked_dev = dev_events[(dev_events['device_hash'].isin(my_devs)) & (dev_events['event_time'] >= T_30) & (dev_events['event_time'] < T)]['account_id'].unique()
+    
+    features['related_accounts_count_ip_30d'] = max(0, len(linked_ip) - 1)
+    features['related_accounts_count_device_30d'] = max(0, len(linked_dev) - 1)
 
-# Контракт признаков — единый список для обучения и API
-FEATURE_COLUMNS = [
-    "account_age_days",
-    "order_count_before_order",
-    "buyout_rate_smoothed",
-    "refusal_at_opening_rate_90d",
-    "empty_parcel_client_fault_count_180d",
-    "substitution_client_fault_count_180d",
-    "pvz_fault_client_rate",
-    "ban_count_self",
-    "days_since_own_ban",
-    "related_accounts_count_ip_30d",
-    "related_accounts_count_device_30d",
-    "related_bans_count",
-    "days_since_related_ban",
-    "linked_bad_acc_share",
-    "device_previously_used_by_fraud",
-    "ip_previously_used_by_fraud",
-    "product_rarity_score",
-    "variant_rarity_score",
-    "same_product_or_variant_after_related_ban",
-]
+    all_linked = np.union1d(linked_ip, linked_dev)
+    
+    # 12, 13. Баны связанных аккаунтов
+    rel_bans = bans[(bans['account_id'].isin(all_linked)) & (bans['banned_at'] < T)]
+    features['related_bans_count'] = len(rel_bans)
+    if len(rel_bans) > 0:
+        features['days_since_related_ban'] = float((T - rel_bans['banned_at'].max()).days)
+    else:
+        features['days_since_related_ban'] = 9999.0 # Sentinel
+        
+    # 14. linked_bad_acc_share
+    bad_count = 0
+    for l_aid in all_linked:
+        has_ban = len(bans[(bans['account_id'] == l_aid) & (bans['banned_at'] < T)]) > 0
+        is_fraud = accounts.loc[accounts['account_id'] == l_aid, 'scheme_type'].str.contains('fraud|repeat|refusal|parcel|empty|other', na=False).any()
+        if has_ban or is_fraud:
+            bad_count += 1
+    features['linked_bad_acc_share'] = float(bad_count / len(all_linked)) if len(all_linked) > 0 else 0.0
+    
+    # 15, 16. Флаги: устройство/IP ранее использовались фродом
+    fraud_accounts = accounts[accounts['scheme_type'].str.contains('fraud|repeat|refusal|parcel|empty|other', na=False)]['account_id'].unique()
+    fraud_ips = ip_events[(ip_events['account_id'].isin(fraud_accounts)) & (ip_events['event_time'] < T)]['ip_hash'].unique()
+    fraud_devs = dev_events[(dev_events['account_id'].isin(fraud_accounts)) & (dev_events['event_time'] < T)]['device_hash'].unique()
+    
+    features['ip_previously_used_by_fraud'] = 1 if len(set(my_ips) & set(fraud_ips)) > 0 else 0
+    features['device_previously_used_by_fraud'] = 1 if len(set(my_devs) & set(fraud_devs)) > 0 else 0
+    
+    # 17, 18. Редкость товара (считаем по реальной частоте в истории)
+    total_orders_before_T = len(orders_hist[orders_hist['created_at'] < T])
+    if total_orders_before_T > 0:
+        product_freq = len(orders_hist[(orders_hist['product_id'] == pid) & (orders_hist['created_at'] < T)]) / total_orders_before_T
+        variant_freq = len(orders_hist[(orders_hist['variant_id'] == vid) & (orders_hist['created_at'] < T)]) / total_orders_before_T
+        features['product_rarity_score'] = float(1 - product_freq)
+        features['variant_rarity_score'] = float(1 - variant_freq)
+    else:
+        features['product_rarity_score'] = 0.5
+        features['variant_rarity_score'] = 0.5
+    
+    # 19. same_product_or_variant_after_related_ban
+    banned_linked = [l_aid for l_aid in all_linked if len(bans[(bans['account_id'] == l_aid) & (bans['banned_at'] < T)]) > 0]
+    if len(banned_linked) > 0:
+        linked_orders = orders_hist[(orders_hist['account_id'].isin(banned_linked)) & (orders_hist['created_at'] < T)]
+        match = len(linked_orders[(linked_orders['product_id'] == pid) | (linked_orders['variant_id'] == vid)]) > 0
+        features['same_product_or_variant_after_related_ban'] = 1 if match else 0
+    else:
+        features['same_product_or_variant_after_related_ban'] = 0
+        
+    return features
 
-
-def compute_features(
-    raw_order: pd.DataFrame,
-    historical_data: pd.DataFrame,
-) -> pd.DataFrame:
-    """
-    Вычисление признаков для заказа или батча заказов.
-
-    historical_data — данные ДО момента заказа (без текущих и будущих событий).
-    Это защита от leakage.
-
-    Args:
-        raw_order: сырые данные заказа (order_id, order_date, ip_hash, device_hash,
-                   account_id, account_created_at, ...)
-        historical_data: исторические данные до момента заказа
-
-    Returns:
-        Датафрейм с колонками FEATURE_COLUMNS
-    """
-    df = raw_order.copy()
-
-    # 1. Число аккаунтов на одном IP (хэш)
-    ip_counts = historical_data.groupby("ip_hash")["account_id"].nunique()
-    df["accounts_per_ip"] = df["ip_hash"].map(ip_counts).fillna(1).astype(int)
-
-    # 2. Возраст аккаунта в днях
-    df["account_age_days"] = (
-        (df["order_date"] - df["account_created_at"]).dt.total_seconds() // 86400
-    ).astype(int)
-
-    # 3-4. История заказов и доля выкупа (только historical_data)
-    order_stats = historical_data.groupby("account_id").agg(
-        order_count_history=("order_id", "count"),
-        buyout_rate=("is_bought", "mean"),
-    )
-    df = df.join(order_stats, on="account_id", how="left")
-    df["order_count_history"] = df["order_count_history"].fillna(0).astype(int)
-    df["buyout_rate"] = df["buyout_rate"].fillna(0.0)
-
-    # 5-6. Баны (свои и связанных)
-    ban_stats = historical_data.groupby("account_id").agg(
-        ban_count_self=("is_banned_self", "sum"),
-        ban_count_linked=("is_banned_linked", "sum"),
-    )
-    df = df.join(ban_stats, on="account_id", how="left")
-    df["ban_count_self"] = df["ban_count_self"].fillna(0).astype(int)
-    df["ban_count_linked"] = df["ban_count_linked"].fillna(0).astype(int)
-
-    # 7-8. Случаи на ПВЗ
-    pvz_stats = historical_data.groupby("account_id").agg(
-        pvz_incident_count=("pvz_incident", "sum"),
-        pvz_fault_client_rate=("pvz_fault_client", "mean"),
-    )
-    df = df.join(pvz_stats, on="account_id", how="left")
-    df["pvz_incident_count"] = df["pvz_incident_count"].fillna(0).astype(int)
-    df["pvz_fault_client_rate"] = df["pvz_fault_client_rate"].fillna(0.0)
-
-    # 9. Устройство: новый аккаунт на устройстве аккаунта с фродом
-    fraud_devices = historical_data[historical_data["is_fraud"] == 1]["device_hash"].unique()
-    df["device_fraud_account"] = df["device_hash"].isin(fraud_devices).astype(int)
-
-    # 10. Особый сценарий repeat_after_ban
-    df["repeat_after_ban_flag"] = (
-        (df["days_since_last_ban"].fillna(999) <= 30)
-        & (df["is_new_account"] == 1)
-    ).astype(int)
-
-    # 11-12. Дополнительные признаки для приоритета
-    df["item_rarity"] = df.get("item_rarity", pd.Series([0.5] * len(df)))
-    df["days_since_ban"] = df["days_since_last_ban"].fillna(999)
-
-    return df[FEATURE_COLUMNS]
-
-
-def get_feature_columns() -> list:
-    """Вернуть список признаков — используется и обучением, и API."""
-    return FEATURE_COLUMNS.copy()
+def compute_all_features(orders, accounts, ip_events, dev_events, bans, pvz_cases):
+    """Вычисление признаков для всех заказов (для оффлайн обучения)"""
+    features_list = []
+    
+    for idx, order_row in orders.iterrows():
+        features = calculate_pit_features(
+            order_row, accounts, orders, ip_events, dev_events, bans, pvz_cases
+        )
+        features['order_id'] = order_row['order_id']
+        features['account_id'] = order_row['account_id']
+        features_list.append(features)
+    
+    return pd.DataFrame(features_list)

@@ -1,6 +1,6 @@
 """
 Скрипт запуска обучения multiclass модели.
-Пока использует синтетические данные — потом подключим реальные от Data Engineer.
+Использует feature_engineering от DE (19 признаков, контракт v1.1).
 
 Usage:
     python scripts/train.py --config configs/model_lr.yaml
@@ -26,54 +26,67 @@ from src.models.train import (
     save_model,
 )
 from src.models.evaluate import save_metrics_report
-from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, DATE_COLUMN, NUM_CLASSES
-from src.data.feature_engineering import compute_features, FEATURE_COLUMNS
+from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, NUM_CLASSES
 
-def load_data():
-    """Загрузка данных. Приоритет: parquet от DE, fallback: синтетика."""
+# 19 канонических признаков из контракта v1.1
+FEATURE_COLUMNS = [
+    "account_age_days",
+    "order_count_before_order",
+    "buyout_rate_smoothed",
+    "refusal_at_opening_rate_90d",
+    "empty_parcel_client_fault_count_180d",
+    "substitution_client_fault_count_180d",
+    "pvz_fault_client_rate",
+    "ban_count_self",
+    "days_since_own_ban",
+    "related_accounts_count_ip_30d",
+    "related_accounts_count_device_30d",
+    "related_bans_count",
+    "days_since_related_ban",
+    "linked_bad_acc_share",
+    "device_previously_used_by_fraud",
+    "ip_previously_used_by_fraud",
+    "product_rarity_score",
+    "variant_rarity_score",
+    "same_product_or_variant_after_related_ban",
+]
+
+DATE_COLUMN = "created_at"
+
+
+def load_data(n_samples: int = 1000) -> pd.DataFrame:
+    """Загрузка данных. Приоритет: parquet от DE, fallback: синтетика Ромы."""
     features_path = Path("data/processed/features_final.parquet")
     labels_path = Path("data/processed/labels_final.parquet")
-    
+
     if features_path.exists() and labels_path.exists():
         print("Loading data from DE parquet...")
         features = pd.read_parquet(features_path)
         labels = pd.read_parquet(labels_path)
-        df = features.merge(labels, on=['order_id', 'account_id'], how='left')
+        df = features.merge(labels, on=["order_id", "account_id"], how="left")
         return df
     else:
-        print("Parquet not found, using synthetic data...")
-        return generate_synthetic_data(n_samples=5000)
+        print("Parquet not found, generating synthetic data (DE generator)...")
+        from src.synthetic_generator import generate_synthetic_data
+        from src.data.feature_engineering import compute_all_features
 
-def generate_synthetic_data(n_samples: int = 5000) -> pd.DataFrame:
-    """Синтетические данные для тестирования пайплайна."""
-    np.random.seed(42)
+        accounts, orders, ip_events, dev_events, bans, pvz_cases = generate_synthetic_data(n_samples)
 
-    data = {
-        "order_id": range(n_samples),
-        "order_date": pd.date_range("2024-01-01", periods=n_samples, freq="10min"),
-        "account_id": np.random.randint(1, 500, n_samples),
-        "ip_hash": [f"ip_{i}" for i in np.random.randint(1, 200, n_samples)],
-        "device_hash": [f"dev_{i}" for i in np.random.randint(1, 300, n_samples)],
-        "account_created_at": pd.date_range("2023-01-01", periods=n_samples, freq="1h"),
-        "is_bought": np.random.choice([0, 1], n_samples, p=[0.3, 0.7]),
-        "is_banned_self": np.random.choice([0, 1], n_samples, p=[0.9, 0.1]),
-        "is_banned_linked": np.random.choice([0, 1], n_samples, p=[0.85, 0.15]),
-        "pvz_incident": np.random.choice([0, 1], n_samples, p=[0.8, 0.2]),
-        "pvz_fault_client": np.random.choice([0, 1], n_samples, p=[0.7, 0.3]),
-        "is_fraud": np.random.choice([0, 1], n_samples, p=[0.8, 0.2]),
-        "is_new_account": np.random.choice([0, 1], n_samples, p=[0.7, 0.3]),
-        "days_since_last_ban": np.random.exponential(60, n_samples),
-        "item_rarity": np.random.uniform(0, 1, n_samples),
-    }
+        # Считаем 19 признаков по контракту v1.1
+        features_df = compute_all_features(orders, accounts, ip_events, dev_events, bans, pvz_cases)
 
-    df = pd.DataFrame(data)
+        # Добавляем created_at для time split
+        features_df = features_df.merge(
+            orders[["order_id", "created_at"]], on="order_id", how="left"
+        )
 
-    class_probs = [0.6, 0.1, 0.08, 0.07, 0.08, 0.07]
-    df[LABEL_COLUMN] = np.random.choice(
-        list(CLASS_MAPPING.values()), n_samples, p=class_probs
-    )
+        # Добавляем target из accounts
+        labels_df = accounts[["account_id", "scheme_type"]].copy()
+        labels_df = labels_df.rename(columns={"scheme_type": LABEL_COLUMN})
 
-    return df
+        df = features_df.merge(labels_df, on="account_id", how="left")
+        return df
+
 
 def main(model_config_path: str):
     print("=" * 60)
@@ -88,13 +101,13 @@ def main(model_config_path: str):
     print(f"      Params: {params}")
 
     # 2. Загрузка данных
-    print("\n[2/7] Generating synthetic data...")
-    raw_df = load_data()
-    print(f"      Raw shape: {raw_df.shape}")
-    print(f"      Class distribution: {raw_df[LABEL_COLUMN].value_counts().to_dict()}")
+    print("\n[2/7] Loading data...")
+    df = load_data(n_samples=1000)
+    print(f"      Shape: {df.shape}")
+    print(f"      Columns: {df.columns.tolist()}")
 
     # Проверка: 6 классов (не 2!)
-    n_classes = raw_df[LABEL_COLUMN].nunique()
+    n_classes = df[LABEL_COLUMN].nunique()
     if n_classes != NUM_CLASSES:
         raise AssertionError(
             f"Expected {NUM_CLASSES} classes, got {n_classes}. "
@@ -102,13 +115,11 @@ def main(model_config_path: str):
         )
     print(f"      Multiclass check passed: {n_classes} classes")
 
-    # Вычисление признаков
-    print("\n[2.5/7] Computing features...")
-    df = compute_features(raw_df, raw_df)  # пока используем те же данные
-    df[LABEL_COLUMN] = raw_df[LABEL_COLUMN]
-    df[DATE_COLUMN] = raw_df[DATE_COLUMN]
-    print(f"      Features shape: {df.shape}")
-    print(f"      Feature columns: {list(df.columns)}")
+    # Проверка признаков
+    missing = [c for c in FEATURE_COLUMNS if c not in df.columns]
+    if missing:
+        raise AssertionError(f"Missing feature columns: {missing}")
+    print(f"\n[2.5/7] Feature contract check passed: {len(FEATURE_COLUMNS)} features")
 
     print("\n[3/7] Time split (train/val/test)...")
     train, val, test = time_split(df, date_column=DATE_COLUMN)
@@ -116,16 +127,15 @@ def main(model_config_path: str):
     print(f"      Val:   {len(val)} ({len(val)/len(df)*100:.0f}%)")
     print(f"      Test:  {len(test)} ({len(test)/len(df)*100:.0f}%)")
 
-    feature_cols = FEATURE_COLUMNS
-    X_train = train[feature_cols]
+    X_train = train[FEATURE_COLUMNS]
     y_train = train[LABEL_COLUMN]
-    X_val = val[feature_cols]
+    X_val = val[FEATURE_COLUMNS]
     y_val = val[LABEL_COLUMN]
-    X_test = test[feature_cols]
+    X_test = test[FEATURE_COLUMNS]
     y_test = test[LABEL_COLUMN]
 
-    print(f"\n[4/7] Features: {len(feature_cols)}")
-    print(f"      {feature_cols}")
+    print(f"\n[4/7] Features: {len(FEATURE_COLUMNS)}")
+    print(f"      {FEATURE_COLUMNS}")
 
     print(f"\n[5/7] Training {model_type}...")
     model, le = train_model(X_train, y_train, model_type, params)
@@ -152,18 +162,3 @@ def main(model_config_path: str):
         model_type,
         params,
     )
-
-    print("\n" + "=" * 60)
-    print("Training complete")
-    print("=" * 60)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Train multiclass model")
-    parser.add_argument(
-        "--config",
-        default="configs/model_lr.yaml",
-        help="Path to model config YAML",
-    )
-    args = parser.parse_args()
-    main(args.config)
