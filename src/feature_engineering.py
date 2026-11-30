@@ -32,15 +32,29 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
         features['buyout_rate_smoothed'] = 0.5
         
     # 4, 5, 6, 7. PVZ-кейсы (строго до T)
-    # Примечание: opened_at кейса может быть > T, но для PIT мы смотрим только на кейсы, открытые ДО T
+    # Теперь кейсы открываются ДО следующего заказа, поэтому попадают в PIT-окно
     hist_cases = pvz_cases[(pvz_cases['order_id'].isin(hist_orders['order_id'])) & (pvz_cases['opened_at'] < T)].copy()
     
     total_cases = len(hist_cases)
     client_cases = len(hist_cases[hist_cases['fault_side'] == 'client'])
+    refusal_cases = len(hist_cases[hist_cases['case_type'] == 'refusal'])
     
-    features['refusal_at_opening_rate_90d'] = 0.0 # Упрощено для синтетики, в проде: фильтр по 90d
-    features['empty_parcel_client_fault_count_180d'] = len(hist_cases[(hist_cases['case_type'] == 'empty_parcel') & (hist_cases['fault_side'] == 'client')])
-    features['substitution_client_fault_count_180d'] = len(hist_cases[(hist_cases['case_type'] == 'substitution') & (hist_cases['fault_side'] == 'client')])
+    # 4. refusal_at_opening_rate_90d
+    T_90 = T - pd.Timedelta(days=90)
+    hist_cases_90d = hist_cases[hist_cases['opened_at'] >= T_90]
+    attempts_90d = len(hist_orders[hist_orders['created_at'] >= T_90])
+    refusals_90d = len(hist_cases_90d[hist_cases_90d['case_type'] == 'refusal'])
+    features['refusal_at_opening_rate_90d'] = float(refusals_90d / attempts_90d) if attempts_90d > 0 else 0.0
+    
+    # 5. empty_parcel_client_fault_count_180d
+    T_180 = T - pd.Timedelta(days=180)
+    hist_cases_180d = hist_cases[hist_cases['opened_at'] >= T_180]
+    features['empty_parcel_client_fault_count_180d'] = len(hist_cases_180d[(hist_cases_180d['case_type'] == 'empty_parcel') & (hist_cases_180d['fault_side'] == 'client')])
+    
+    # 6. substitution_client_fault_count_180d
+    features['substitution_client_fault_count_180d'] = len(hist_cases_180d[(hist_cases_180d['case_type'] == 'substitution') & (hist_cases_180d['fault_side'] == 'client')])
+    
+    # 7. pvz_fault_client_rate
     features['pvz_fault_client_rate'] = float(client_cases / total_cases) if total_cases > 0 else 0.0
     
     # 8, 9. Собственные баны
@@ -61,7 +75,7 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
     
     features['related_accounts_count_ip_30d'] = max(0, len(linked_ip) - 1)
     features['related_accounts_count_device_30d'] = max(0, len(linked_dev) - 1)
-    
+
     all_linked = np.union1d(linked_ip, linked_dev)
     
     # 12, 13. Баны связанных аккаунтов
@@ -89,9 +103,16 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
     features['ip_previously_used_by_fraud'] = 1 if len(set(my_ips) & set(fraud_ips)) > 0 else 0
     features['device_previously_used_by_fraud'] = 1 if len(set(my_devs) & set(fraud_devs)) > 0 else 0
     
-    # 17, 18. Редкость товара (Заглушка для синтетики, в проде считается по каталогу)
-    features['product_rarity_score'] = 0.15
-    features['variant_rarity_score'] = 0.15
+    # 17, 18. Редкость товара (считаем по реальной частоте в истории)
+    total_orders_before_T = len(orders_hist[orders_hist['created_at'] < T])
+    if total_orders_before_T > 0:
+        product_freq = len(orders_hist[(orders_hist['product_id'] == pid) & (orders_hist['created_at'] < T)]) / total_orders_before_T
+        variant_freq = len(orders_hist[(orders_hist['variant_id'] == vid) & (orders_hist['created_at'] < T)]) / total_orders_before_T
+        features['product_rarity_score'] = float(1 - product_freq)
+        features['variant_rarity_score'] = float(1 - variant_freq)
+    else:
+        features['product_rarity_score'] = 0.5
+        features['variant_rarity_score'] = 0.5
     
     # 19. same_product_or_variant_after_related_ban
     banned_linked = [l_aid for l_aid in all_linked if len(bans[(bans['account_id'] == l_aid) & (bans['banned_at'] < T)]) > 0]
@@ -105,10 +126,15 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
     return features
 
 def compute_all_features(orders, accounts, ip_events, dev_events, bans, pvz_cases):
+    """Вычисление признаков для всех заказов (для оффлайн обучения)"""
     features_list = []
+    
     for idx, order_row in orders.iterrows():
-        features = calculate_pit_features(order_row, accounts, orders, ip_events, dev_events, bans, pvz_cases)
+        features = calculate_pit_features(
+            order_row, accounts, orders, ip_events, dev_events, bans, pvz_cases
+        )
         features['order_id'] = order_row['order_id']
         features['account_id'] = order_row['account_id']
         features_list.append(features)
+    
     return pd.DataFrame(features_list)

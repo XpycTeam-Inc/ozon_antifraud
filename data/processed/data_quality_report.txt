@@ -1,19 +1,19 @@
 === DATA QUALITY REPORT ===
-Дата генерации: 2026-11-29 17:27:31
+Дата генерации: 2026-11-30 08:22:03
 Версия данных: v1.2.0-pit-strict
 
 1. ОБЩАЯ СТАТИСТИКА
-   - Всего заказов: 1000
+   - Всего заказов: 7560
    - Пропуски в признаках: 0
    - Дубликаты: 0
 
 2. БАЛАНС КЛАССОВ
-   - normal: 500 (50.0%)
-   - serial_refusal_nonbuyout: 150 (15.0%)
-   - parcel_substitution: 100 (10.0%)
-   - repeat_after_ban: 100 (10.0%)
-   - empty_parcel: 100 (10.0%)
-   - other_fraud: 50 (5.0%)
+   - normal: 3720 (49.2%)
+   - serial_refusal_nonbuyout: 1146 (15.2%)
+   - repeat_after_ban: 797 (10.5%)
+   - parcel_substitution: 774 (10.2%)
+   - empty_parcel: 720 (9.5%)
+   - other_fraud: 403 (5.3%)
 
 3. ПРОВЕРКА LEAKAGE
    ✅ Все признаки рассчитаны строго до момента заказа
