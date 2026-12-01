@@ -107,3 +107,21 @@ def _get_predictor() -> ModelPredictor | None:
     _PREDICTOR_CACHE = ModelPredictor(str(model_path), str(le_path))
     return _PREDICTOR_CACHE
 
+def _mock_ml_response() -> dict:
+    """Fallback-ответ с 6 классами, пока модель не обучена."""
+    class_probs = {
+        cls: (0.95 if cls == "normal" else 0.01)
+        for cls in CLASS_MAPPING.values()
+    }
+    return {
+        "decision": "pass",
+        "priority": "none",
+        "scheme_type": None,
+        "probability": 0.05,
+        "class_probabilities": class_probs,
+        "reasons": [],
+        "description": SCHEME_DESCRIPTIONS["normal"],
+        "model_version": MODEL_VERSION,
+        "feature_version": FEATURE_VERSION,
+        "class_mapping_version": CLASS_MAPPING_VERSION,
+    }
