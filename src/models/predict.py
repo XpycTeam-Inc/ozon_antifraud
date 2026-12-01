@@ -6,19 +6,19 @@
 - Возвращает версии артефактов
 """
 
-from typing import Dict, List
-from pathlib import Path
-
 import joblib
-import numpy as np
 import pandas as pd
 
+from src.core.versions import CLASS_MAPPING_VERSION, FEATURE_VERSION, MODEL_VERSION
+from src.data.feature_engineering import FEATURE_COLUMNS
 from src.models.class_mapping import (
     CLASS_MAPPING,
     PRIORITY_MAPPING,
     SCHEME_DESCRIPTIONS,
 )
-from src.core.versions import MODEL_VERSION, FEATURE_VERSION, CLASS_MAPPING_VERSION
+from src.models.model_registry import ModelRegistry
+
+_PREDICTOR_CACHE: "ModelPredictor | None" = None
 
 
 class ModelPredictor:
@@ -29,7 +29,7 @@ class ModelPredictor:
         self.le = joblib.load(le_path)
         self.class_names = list(self.le.classes_)
 
-    def predict(self, X: pd.DataFrame) -> List[Dict]:
+    def predict(self, X: pd.DataFrame) -> list[dict]:
         """
         Предсказание для батча. Возвращает список словарей по API-контракту.
         """
@@ -76,7 +76,7 @@ class ModelPredictor:
                 "scheme_type": final_scheme,
                 "probability": fraud_probability,
                 "class_probabilities": class_probs,
-                reasons": reasons,
+                "reasons": reasons,
                 "description": SCHEME_DESCRIPTIONS.get(label, ""),
                 "model_version": MODEL_VERSION,
                 "feature_version": FEATURE_VERSION,
@@ -84,9 +84,10 @@ class ModelPredictor:
             })
         return results
 
-    def predict_single(self, x: pd.DataFrame) -> Dict:
+    def predict_single(self, x: pd.DataFrame) -> dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
+
 
 def _get_predictor() -> ModelPredictor | None:
     """Ленивая загрузка лучшей модели из ModelRegistry."""
@@ -107,6 +108,7 @@ def _get_predictor() -> ModelPredictor | None:
     _PREDICTOR_CACHE = ModelPredictor(str(model_path), str(le_path))
     return _PREDICTOR_CACHE
 
+
 def _mock_ml_response() -> dict:
     """Fallback-ответ с 6 классами, пока модель не обучена."""
     class_probs = {
@@ -125,6 +127,8 @@ def _mock_ml_response() -> dict:
         "feature_version": FEATURE_VERSION,
         "class_mapping_version": CLASS_MAPPING_VERSION,
     }
+
+
 def predict_ml(features: dict) -> dict:
     """Единая точка входа для /predict в FastAPI."""
     predictor = _get_predictor()

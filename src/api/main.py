@@ -116,7 +116,7 @@ def predict(req: schemas.PredictRequest):
         return schemas.PredictResponse(**response_data)
     except HTTPException:
         raise
-    except Exception as e:
+    except (ValueError, KeyError, RuntimeError, TypeError) as e:
         logger.error(f"Predict error: {e}")
         raise HTTPException(status_code=503, detail="Model or features unavailable")
 
@@ -132,7 +132,7 @@ def review(req: schemas.ReviewRequest):
         conn.commit()
         conn.close()
         return schemas.ReviewResponse(status="saved", order_id=req.order_id)
-    except Exception as e:
+    except (sqlite3.Error, ValueError) as e:
         logger.error(f"DB error: {e}")
         raise HTTPException(status_code=500, detail="Could not save review")
 
@@ -164,6 +164,6 @@ def get_review_history(limit: int = 50):
             review_id=r["review_id"], order_id=r["order_id"], verdict=schemas.Verdict(r["verdict"]),
             fault_side=schemas.FaultSide(r["fault_side"]), scheme_type=r["scheme_type"], reviewer_id=r["reviewer_id"]
         ) for r in rows]
-    except Exception as e:
+    except (sqlite3.Error, ValueError) as e:
         logger.error(f"DB error in history: {e}")
         raise HTTPException(status_code=500, detail="Could not fetch review history")
