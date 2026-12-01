@@ -56,10 +56,19 @@ class ModelPredictor:
                 decision = "pass"
                 priority = "none"
                 final_scheme = None
+                reasons = []
             else:
                 decision = "review"
                 priority = PRIORITY_MAPPING.get(label, "low")
                 final_scheme = label
+                reasons = [
+                    {
+                        "feature": "ml_multiclass",
+                        "value": round(fraud_probability, 4),
+                        "norm": f"< {threshold}",
+                        "explanation": SCHEME_DESCRIPTIONS.get(label, ""),
+                    }
+                ]
 
             results.append({
                 "decision": decision,
@@ -67,6 +76,7 @@ class ModelPredictor:
                 "scheme_type": final_scheme,
                 "probability": fraud_probability,
                 "class_probabilities": class_probs,
+                reasons": reasons,
                 "description": SCHEME_DESCRIPTIONS.get(label, ""),
                 "model_version": MODEL_VERSION,
                 "feature_version": FEATURE_VERSION,
@@ -77,3 +87,4 @@ class ModelPredictor:
     def predict_single(self, x: pd.DataFrame) -> Dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
+

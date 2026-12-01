@@ -10,7 +10,7 @@ from src.api import schemas
 from src.api.dependencies import load_artifacts, class_mapping_version
 from src.rules.engine import evaluate_rules
 from src.models.predict import predict_ml
-from src.api.logger import setup_logging
+from src.api.logging import setup_logging
 
 setup_logging()
 logger = logging.getLogger(__name__)
