@@ -1,16 +1,16 @@
-from fastapi import FastAPI, HTTPException, Request
-from datetime import datetime, timezone
 import logging
 import sqlite3
 import time
-from typing import List
+from datetime import datetime, timezone
 
-from src.config import settings
+from fastapi import FastAPI, HTTPException, Request
+
 from src.api import schemas
-from src.api.dependencies import load_artifacts, class_mapping_version
-from src.rules.engine import evaluate_rules
-from src.models.predict import predict_ml
+from src.api.dependencies import class_mapping_version, load_artifacts
 from src.api.logging import setup_logging
+from src.config import settings
+from src.models.predict import predict_ml
+from src.rules.engine import evaluate_rules
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -136,7 +136,7 @@ def review(req: schemas.ReviewRequest):
         logger.error(f"DB error: {e}")
         raise HTTPException(status_code=500, detail="Could not save review")
 
-@app.get("/queue", response_model=List[schemas.QueueItem])
+@app.get("/queue", response_model=list[schemas.QueueItem])
 def get_review_queue():
     return [
         schemas.QueueItem(order_id="order_999", priority=schemas.Priority.HIGH, scheme_type="repeat_after_ban", probability=0.85, source=schemas.Source.RULES),
@@ -151,7 +151,7 @@ def get_metrics():
         top_reasons=["ban_new_account_same_ip", "anomaly_iso_forest"]
     )
 
-@app.get("/review/history", response_model=List[schemas.ReviewHistoryItem])
+@app.get("/review/history", response_model=list[schemas.ReviewHistoryItem])
 def get_review_history(limit: int = 50):
     try:
         conn = sqlite3.connect("data/reviews/reviews.db")

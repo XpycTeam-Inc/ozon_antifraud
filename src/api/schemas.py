@@ -1,6 +1,8 @@
 from enum import Enum
-from typing import List, Optional, Dict, Any
+from typing import Any
+
 from pydantic import BaseModel, Field
+
 
 class Decision(str, Enum):
     REVIEW = "review"
@@ -35,7 +37,7 @@ class PredictRequest(BaseModel):
 class Reason(BaseModel):
     feature: str
     value: Any
-    norm: Optional[str] = None
+    norm: str | None = None
     explanation: str
 
 class PredictResponse(BaseModel):
@@ -43,22 +45,22 @@ class PredictResponse(BaseModel):
     decision: Decision
     source: Source
     priority: Priority
-    scheme_type: Optional[str] = None
-    probability: Optional[float] = None
-    class_probabilities: Dict[str, float] = Field(default_factory=dict)
-    anomaly_score: Optional[float] = None
-    reasons: List[Reason] = Field(default_factory=list)
-    model_version: Optional[str] = None
-    feature_version: Optional[str] = None
-    class_mapping_version: Optional[str] = None
+    scheme_type: str | None = None
+    probability: float | None = None
+    class_probabilities: dict[str, float] = Field(default_factory=dict)
+    anomaly_score: float | None = None
+    reasons: list[Reason] = Field(default_factory=list)
+    model_version: str | None = None
+    feature_version: str | None = None
+    class_mapping_version: str | None = None
 
 # --- Review ---
 class ReviewRequest(BaseModel):
     order_id: str
     verdict: Verdict
     fault_side: FaultSide
-    scheme_type: Optional[str] = None
-    reviewer_id: Optional[str] = None
+    scheme_type: str | None = None
+    reviewer_id: str | None = None
 
 class ReviewResponse(BaseModel):
     status: str = "saved"
@@ -67,30 +69,30 @@ class ReviewResponse(BaseModel):
 # --- Health ---
 class HealthResponse(BaseModel):
     status: str
-    model_version: Optional[str]
-    feature_version: Optional[str]
-    class_mapping_version: Optional[str]
+    model_version: str | None
+    feature_version: str | None
+    class_mapping_version: str | None
     timestamp: str
 
 # --- Dashboard ---
 class QueueItem(BaseModel):
     order_id: str
     priority: Priority
-    scheme_type: Optional[str]
-    probability: Optional[float]
+    scheme_type: str | None
+    probability: float | None
     source: Source
 
 class MetricsResponse(BaseModel):
     total_predictions: int
     review_count: int
     pass_count: int
-    top_schemes: Dict[str, int]
-    top_reasons: List[str]
+    top_schemes: dict[str, int]
+    top_reasons: list[str]
 
 class ReviewHistoryItem(BaseModel):
     review_id: int
     order_id: str
     verdict: Verdict
     fault_side: FaultSide
-    scheme_type: Optional[str] = None
-    reviewer_id: Optional[str] = None
+    scheme_type: str | None = None
+    reviewer_id: str | None = None
