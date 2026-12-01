@@ -88,3 +88,22 @@ class ModelPredictor:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
 
+def _get_predictor() -> ModelPredictor | None:
+    """Ленивая загрузка лучшей модели из ModelRegistry."""
+    global _PREDICTOR_CACHE
+    if _PREDICTOR_CACHE is not None:
+        return _PREDICTOR_CACHE
+
+    registry = ModelRegistry()
+    best_name = registry.get_best_model_name()
+    if best_name is None:
+        return None
+
+    model_path = registry.models_dir / f"{best_name}.joblib"
+    le_path = registry.models_dir / f"{best_name}_label_encoder.joblib"
+    if not model_path.exists() or not le_path.exists():
+        return None
+
+    _PREDICTOR_CACHE = ModelPredictor(str(model_path), str(le_path))
+    return _PREDICTOR_CACHE
+
