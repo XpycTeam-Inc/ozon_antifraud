@@ -3,10 +3,9 @@
 Третий слой системы: правила -> ML -> аномалии.
 """
 
-from typing import Dict
-import joblib
 from pathlib import Path
 
+import joblib
 import numpy as np
 from sklearn.ensemble import IsolationForest
 
@@ -51,7 +50,7 @@ class AnomalyDetector:
         print(f"Anomaly detector loaded: {path}")
         return detector
 
-    def to_api_response(self, X) -> Dict:
+    def to_api_response(self, X) -> dict:
         """Формат ответа для API: anomaly_score и is_anomaly."""
         scores = self.score_samples(X)
         preds = self.predict(X)

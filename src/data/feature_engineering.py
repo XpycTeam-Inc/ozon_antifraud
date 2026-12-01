@@ -6,8 +6,6 @@ IP и device приходят хэшем — сырые значения не и
 """
 
 import pandas as pd
-import numpy as np
-
 
 # Контракт признаков — единый список для обучения и API
 FEATURE_COLUMNS = [
