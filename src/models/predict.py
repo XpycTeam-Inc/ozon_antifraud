@@ -6,19 +6,15 @@
 - Возвращает версии артефактов
 """
 
-from typing import Dict, List
-from pathlib import Path
 
 import joblib
-import numpy as np
 import pandas as pd
 
+from src.core.versions import CLASS_MAPPING_VERSION, FEATURE_VERSION, MODEL_VERSION
 from src.models.class_mapping import (
-    CLASS_MAPPING,
     PRIORITY_MAPPING,
     SCHEME_DESCRIPTIONS,
 )
-from src.core.versions import MODEL_VERSION, FEATURE_VERSION, CLASS_MAPPING_VERSION
 
 
 class ModelPredictor:
@@ -29,7 +25,7 @@ class ModelPredictor:
         self.le = joblib.load(le_path)
         self.class_names = list(self.le.classes_)
 
-    def predict(self, X: pd.DataFrame) -> List[Dict]:
+    def predict(self, X: pd.DataFrame) -> list[dict]:
         """
         Предсказание для батча. Возвращает список словарей по API-контракту.
         """
@@ -74,6 +70,6 @@ class ModelPredictor:
             })
         return results
 
-    def predict_single(self, x: pd.DataFrame) -> Dict:
+    def predict_single(self, x: pd.DataFrame) -> dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
