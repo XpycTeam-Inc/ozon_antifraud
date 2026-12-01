@@ -125,3 +125,17 @@ def _mock_ml_response() -> dict:
         "feature_version": FEATURE_VERSION,
         "class_mapping_version": CLASS_MAPPING_VERSION,
     }
+def predict_ml(features: dict) -> dict:
+    """Единая точка входа для /predict в FastAPI."""
+    predictor = _get_predictor()
+    if predictor is None:
+        return _mock_ml_response()
+
+    row = {col: features.get(col, 0.0) for col in FEATURE_COLUMNS}
+    X = pd.DataFrame([row])
+
+    expected_n = getattr(predictor.model, "n_features_in_", X.shape[1])
+    if X.shape[1] != expected_n:
+        return _mock_ml_response()
+
+    return predictor.predict_single(X)
