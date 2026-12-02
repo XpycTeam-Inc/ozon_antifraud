@@ -30,3 +30,6 @@ artifacts/reports/*
 *.pkl
 *.joblib
 *.parquet
+*.egg-info/
+build/
+dist/
