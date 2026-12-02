@@ -1,6 +1,7 @@
 __init__
 api
 config
+core
 data
 explanations
 models

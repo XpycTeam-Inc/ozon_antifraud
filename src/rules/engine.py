@@ -1,6 +1,7 @@
-from src.api.schemas import Priority, Decision, Source
 from dataclasses import dataclass
-from typing import List, Optional
+
+from src.api.schemas import Decision, Priority, Source
+
 
 @dataclass
 class RuleResult:
@@ -8,8 +9,8 @@ class RuleResult:
     decision: Decision = Decision.PASS
     source: Source = Source.NONE
     priority: Priority = Priority.NONE
-    scheme_type: Optional[str] = None
-    reasons: List[dict] = None
+    scheme_type: str | None = None
+    reasons: list[dict] = None
 
 def evaluate_rules(features: dict) -> RuleResult:
     if not features:

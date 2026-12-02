@@ -3,18 +3,17 @@
 Сохраняет отчёты в artifacts/metrics/.
 """
 
-from typing import Dict, List
-from pathlib import Path
 import json
+from pathlib import Path
 
 import pandas as pd
 
-from src.models.train import evaluate_model
 from src.models.class_mapping import CLASS_MAPPING
+from src.models.train import evaluate_model
 
 
 def compare_models(
-    models: Dict[str, tuple],
+    models: dict[str, tuple],
     X_val: pd.DataFrame,
     y_val: pd.Series,
 ) -> pd.DataFrame:
@@ -40,11 +39,11 @@ def compare_models(
 
 
 def save_metrics_report(
-    metrics: Dict[str, float],
+    metrics: dict[str, float],
     output_path: str,
     model_name: str,
     model_type: str,
-    params: Dict,
+    params: dict,
 ) -> str:
     """Сохранение полного отчёта по метрикам в JSON."""
     report = {
