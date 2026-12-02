@@ -1,0 +1,56 @@
+name: Задача (Task)
+description: Новая задача для команды (автоматически попадает на доску Ozon_antifraud)
+title: "[Роль] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Заполни карточку, а справа выбери **Assignees**, **Labels** (`role:...` и тип), **Milestone** (`M1`–`M6`) и **Project** (`Ozon_antifraud`).
+  - type: dropdown
+    id: role
+    attributes:
+      label: Роль
+      description: Не забудь выбрать такой же label `role:...` в правой панели
+      options:
+        - Teamlead (TL)
+        - Product Owner (PO)
+        - Data Engineer (DE)
+        - ML-DeV-Ops (ML)
+        - Backend
+        - Frontend
+        - QA
+    validations:
+      required: true
+  - type: input
+    id: depends_on
+    attributes:
+      label: Зависимости (для автоснятия Blocked)
+      description: "Если задача ждёт другие Issues, укажи строку вида `Depends on: #19, #20` и добавь лейбл `Blocked` справа."
+      placeholder: "Depends on: #19, #20"
+    validations:
+      required: false
+  - type: input
+    id: branch
+    attributes:
+      label: Рабочая ветка
+      description: Отводится от свежего `dev`
+      placeholder: "feat/backend-rules-v1.1"
+    validations:
+      required: false
+  - type: textarea
+    id: summary
+    attributes:
+      label: Что нужно сделать
+      description: Описание задачи, затронутые файлы и ограничения контрактов (v1.1 / v0.1)
+    validations:
+      required: true
+  - type: textarea
+    id: dod
+    attributes:
+      label: Критерии готовности (DoD)
+      value: |
+        - [ ] Ветка создана от актуального `dev`
+        - [ ] Пройдены `make check` (`ruff` + `pytest`)
+        - [ ] PR влит в `dev` с указанием `Closes #<номер>`
+    validations:
+      required: true
