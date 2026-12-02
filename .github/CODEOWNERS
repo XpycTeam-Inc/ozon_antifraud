@@ -1,0 +1,26 @@
+# Автоматическое назначение ревьюеров по зонам ответственности
+
+# Данные и единый контракт признаков
+/src/data/                          @Hybridost @1039sasha-hub
+/src/data/feature_engineering.py    @Hybridost @1039sasha-hub @ChernIakov2928
+
+# ML-модели, обучение и инференс
+/src/models/                        @1039sasha-hub
+/src/explanations/                  @1039sasha-hub
+/configs/                           @1039sasha-hub
+/scripts/train.py                   @1039sasha-hub
+/scripts/train_anomaly.py           @1039sasha-hub
+
+# Backend API и правила
+/src/api/                           @ChernIakov2928
+/src/api/schemas.py                 @ChernIakov2928 @Laptopthnk
+/src/rules/                         @ChernIakov2928
+
+# Frontend Dashboard
+/dashboard/                         @Laptopthnk
+/docker/Dockerfile.dashboard        @Laptopthnk
+
+# Инфраструктура, CI, документация и тесты
+/.github/                           @tektonik111 @Odich228
+/docs/                              @tektonik111 @Odich228
+/tests/                             @tektonik111 @Odich228
