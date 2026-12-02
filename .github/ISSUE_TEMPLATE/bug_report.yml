@@ -1,0 +1,41 @@
+name: Баг / Дефект (Bug)
+description: Сообщить о поломке, ошибке CI или нарушении контракта v1.1 / v0.1
+title: "[Bug] "
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область проблемы
+      options:
+        - Data / Feature Engineering
+        - ML Model / Inference
+        - Backend API / Rules
+        - Frontend Dashboard
+        - CI / Docker
+        - Контракт / Leakage
+        - Другое
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Что пошло не так
+      description: Опиши ошибку, приложи лог или ссылку на прогон CI
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Как воспроизвести
+      placeholder: |
+        1. Ветка / команда
+        2. Входные данные
+        3. Ошибка
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: false
