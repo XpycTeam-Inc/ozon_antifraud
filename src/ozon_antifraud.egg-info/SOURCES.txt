@@ -8,6 +8,8 @@ src/api/dependencies.py
 src/api/logging.py
 src/api/main.py
 src/api/schemas.py
+src/core/__init__.py
+src/core/versions.py
 src/data/__init__.py
 src/data/feature_engineering.py
 src/data/load.py

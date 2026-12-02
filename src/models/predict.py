@@ -6,15 +6,19 @@
 - Возвращает версии артефактов
 """
 
-
 import joblib
 import pandas as pd
 
 from src.core.versions import CLASS_MAPPING_VERSION, FEATURE_VERSION, MODEL_VERSION
+from src.data.feature_engineering import FEATURE_COLUMNS
 from src.models.class_mapping import (
+    CLASS_MAPPING,
     PRIORITY_MAPPING,
     SCHEME_DESCRIPTIONS,
 )
+from src.models.model_registry import ModelRegistry
+
+_PREDICTOR_CACHE: "ModelPredictor | None" = None
 
 
 class ModelPredictor:
@@ -52,10 +56,19 @@ class ModelPredictor:
                 decision = "pass"
                 priority = "none"
                 final_scheme = None
+                reasons = []
             else:
                 decision = "review"
                 priority = PRIORITY_MAPPING.get(label, "low")
                 final_scheme = label
+                reasons = [
+                    {
+                        "feature": "ml_multiclass",
+                        "value": round(fraud_probability, 4),
+                        "norm": f"< {threshold}",
+                        "explanation": SCHEME_DESCRIPTIONS.get(label, ""),
+                    }
+                ]
 
             results.append({
                 "decision": decision,
@@ -63,6 +76,7 @@ class ModelPredictor:
                 "scheme_type": final_scheme,
                 "probability": fraud_probability,
                 "class_probabilities": class_probs,
+                "reasons": reasons,
                 "description": SCHEME_DESCRIPTIONS.get(label, ""),
                 "model_version": MODEL_VERSION,
                 "feature_version": FEATURE_VERSION,
@@ -73,3 +87,59 @@ class ModelPredictor:
     def predict_single(self, x: pd.DataFrame) -> dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
+
+
+def _get_predictor() -> ModelPredictor | None:
+    """Ленивая загрузка лучшей модели из ModelRegistry."""
+    global _PREDICTOR_CACHE
+    if _PREDICTOR_CACHE is not None:
+        return _PREDICTOR_CACHE
+
+    registry = ModelRegistry()
+    best_name = registry.get_best_model_name()
+    if best_name is None:
+        return None
+
+    model_path = registry.models_dir / f"{best_name}.joblib"
+    le_path = registry.models_dir / f"{best_name}_label_encoder.joblib"
+    if not model_path.exists() or not le_path.exists():
+        return None
+
+    _PREDICTOR_CACHE = ModelPredictor(str(model_path), str(le_path))
+    return _PREDICTOR_CACHE
+
+
+def _mock_ml_response() -> dict:
+    """Fallback-ответ с 6 классами, пока модель не обучена."""
+    class_probs = {
+        cls: (0.95 if cls == "normal" else 0.01)
+        for cls in CLASS_MAPPING.values()
+    }
+    return {
+        "decision": "pass",
+        "priority": "none",
+        "scheme_type": None,
+        "probability": 0.05,
+        "class_probabilities": class_probs,
+        "reasons": [],
+        "description": SCHEME_DESCRIPTIONS["normal"],
+        "model_version": MODEL_VERSION,
+        "feature_version": FEATURE_VERSION,
+        "class_mapping_version": CLASS_MAPPING_VERSION,
+    }
+
+
+def predict_ml(features: dict) -> dict:
+    """Единая точка входа для /predict в FastAPI."""
+    predictor = _get_predictor()
+    if predictor is None:
+        return _mock_ml_response()
+
+    row = {col: features.get(col, 0.0) for col in FEATURE_COLUMNS}
+    X = pd.DataFrame([row])
+
+    expected_n = getattr(predictor.model, "n_features_in_", X.shape[1])
+    if X.shape[1] != expected_n:
+        return _mock_ml_response()
+
+    return predictor.predict_single(X)

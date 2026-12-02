@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "OZON Antifraud and Anomaly Detection System"
 requires-python = ">=3.10"
 dependencies = [
+    "pydantic-settings>=2.0.0",
+    "httpx>=0.25.0",
     "fastapi>=0.104.0",
     "uvicorn>=0.24.0",
     "pydantic>=2.0.0",
