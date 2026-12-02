@@ -12,7 +12,6 @@ import pandas as pd
 from src.core.versions import CLASS_MAPPING_VERSION, FEATURE_VERSION, MODEL_VERSION
 from src.data.feature_engineering import FEATURE_COLUMNS
 from src.models.class_mapping import (
-    CLASS_MAPPING,
     PRIORITY_MAPPING,
     SCHEME_DESCRIPTIONS,
 )
