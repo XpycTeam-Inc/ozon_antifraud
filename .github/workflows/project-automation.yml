@@ -1,0 +1,366 @@
+name: Project Automation
+
+on:
+  issues:
+    types: [closed, reopened]
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review, converted_to_draft, closed]
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  automate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync Issues, Blocked labels, and Ozon_antifraud Project
+        uses: actions/github-script@v7
+        env:
+          HAS_PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN != '' }}
+          PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+        with:
+          github-token: ${{ github.token }}
+          script: |
+            const ORG = 'XpycTeam-Inc';
+            const PROJECT_NUMBER = 1;
+            const { owner, repo } = context.repo;
+            const today = new Date().toISOString().slice(0, 10);
+
+            const hasProjectToken = process.env.HAS_PROJECT_TOKEN === 'true';
+            const projectClient = hasProjectToken
+              ? github.getOctokit(process.env.PROJECT_TOKEN)
+              : null;
+
+            if (!hasProjectToken) {
+              core.warning(
+                'PROJECT_TOKEN secret is not set. Blocked labels and comments will still update, ' +
+                'but Ozon_antifraud Project #1 board columns/dates will be skipped.'
+              );
+            }
+
+            async function getProjectMeta() {
+              if (!projectClient) return null;
+              const res = await projectClient.graphql(`
+                query($org: String!, $number: Int!) {
+                  organization(login: $org) {
+                    projectV2(number: $number) {
+                      id
+                      fields(first: 50) {
+                        nodes {
+                          ... on ProjectV2Field {
+                            id
+                            name
+                          }
+                          ... on ProjectV2SingleSelectField {
+                            id
+                            name
+                            options {
+                              id
+                              name
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              `, { org: ORG, number: PROJECT_NUMBER });
+
+              const project = res?.organization?.projectV2;
+              if (!project) return null;
+
+              const statusField = project.fields.nodes.find((f) => f.name === 'Status');
+              const startField = project.fields.nodes.find((f) => f.name === 'Start date');
+              const targetField = project.fields.nodes.find((f) => f.name === 'Target date');
+
+              const statusOptions = {};
+              for (const opt of statusField?.options || []) {
+                statusOptions[opt.name] = opt.id;
+              }
+
+              return {
+                projectId: project.id,
+                statusFieldId: statusField?.id || null,
+                statusOptions,
+                startDateFieldId: startField?.id || null,
+                targetDateFieldId: targetField?.id || null,
+              };
+            }
+
+            async function ensureProjectItem(meta, issueNodeId) {
+              if (!projectClient || !meta) return null;
+
+              const info = await projectClient.graphql(`
+                query($id: ID!) {
+                  node(id: $id) {
+                    ... on Issue {
+                      projectItems(first: 20) {
+                        nodes {
+                          id
+                          project { id }
+                          status: fieldValueByName(name: "Status") {
+                            ... on ProjectV2ItemFieldSingleSelectValue { name }
+                          }
+                          startDate: fieldValueByName(name: "Start date") {
+                            ... on ProjectV2ItemFieldDateValue { date }
+                          }
+                          targetDate: fieldValueByName(name: "Target date") {
+                            ... on ProjectV2ItemFieldDateValue { date }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              `, { id: issueNodeId });
+
+              const existing = (info?.node?.projectItems?.nodes || []).find(
+                (n) => n.project?.id === meta.projectId
+              );
+              if (existing) {
+                return {
+                  itemId: existing.id,
+                  status: existing.status?.name || null,
+                  startDate: existing.startDate?.date || null,
+                  targetDate: existing.targetDate?.date || null,
+                };
+              }
+
+              const added = await projectClient.graphql(`
+                mutation($projectId: ID!, $contentId: ID!) {
+                  addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
+                    item { id }
+                  }
+                }
+              `, { projectId: meta.projectId, contentId: issueNodeId });
+
+              return {
+                itemId: added.addProjectV2ItemById.item.id,
+                status: null,
+                startDate: null,
+                targetDate: null,
+              };
+            }
+
+            async function setProjectStatus(meta, itemId, statusName) {
+              if (!projectClient || !meta || !itemId || !meta.statusFieldId) return;
+              const optionId = meta.statusOptions[statusName];
+              if (!optionId) {
+                core.warning(`Status option "${statusName}" not found in Project #${PROJECT_NUMBER}`);
+                return;
+              }
+              await projectClient.graphql(`
+                mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $projectId
+                    itemId: $itemId
+                    fieldId: $fieldId
+                    value: { singleSelectOptionId: $optionId }
+                  }) {
+                    projectV2Item { id }
+                  }
+                }
+              `, {
+                projectId: meta.projectId,
+                itemId,
+                fieldId: meta.statusFieldId,
+                optionId,
+              });
+            }
+
+            async function setProjectDateIfEmpty(meta, itemId, fieldId, currentValue, dateStr) {
+              if (!projectClient || !meta || !itemId || !fieldId || currentValue) return;
+              await projectClient.graphql(`
+                mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
+                  updateProjectV2ItemFieldValue(input: {
+                    projectId: $projectId
+                    itemId: $itemId
+                    fieldId: $fieldId
+                    value: { date: $date }
+                  }) {
+                    projectV2Item { id }
+                  }
+                }
+              `, {
+                projectId: meta.projectId,
+                itemId,
+                fieldId,
+                date: dateStr,
+              });
+            }
+
+            function parseDependsOn(body) {
+              if (!body) return [];
+              const deps = new Set();
+              const lineRegex = /depends\s+on\s*:\s*([^\n\r]+)/gi;
+              let lineMatch;
+              while ((lineMatch = lineRegex.exec(body)) !== null) {
+                const refs = lineMatch[1].matchAll(/#(\d+)/g);
+                for (const ref of refs) {
+                  deps.add(Number(ref[1]));
+                }
+              }
+              return Array.from(deps);
+            }
+
+            function parseClosingRefs(text) {
+              if (!text) return [];
+              const nums = new Set();
+              const regex = /(?:close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved)\s+#(\d+)/gi;
+              let match;
+              while ((match = regex.exec(text)) !== null) {
+                nums.add(Number(match[1]));
+              }
+              return Array.from(nums);
+            }
+
+            const issueStateCache = new Map();
+            async function isIssueClosed(issueNumber) {
+              if (issueStateCache.has(issueNumber)) {
+                return issueStateCache.get(issueNumber);
+              }
+              const { data } = await github.rest.issues.get({
+                owner,
+                repo,
+                issue_number: issueNumber,
+              });
+              const closed = data.state === 'closed';
+              issueStateCache.set(issueNumber, closed);
+              return closed;
+            }
+
+            async function unblockReadyIssues(meta) {
+              const blockedIssues = await github.paginate(github.rest.issues.listForRepo, {
+                owner,
+                repo,
+                state: 'open',
+                labels: 'Blocked',
+                per_page: 100,
+              });
+
+              for (const issue of blockedIssues) {
+                if (issue.pull_request) continue;
+                const deps = parseDependsOn(issue.body);
+                if (deps.length === 0) continue;
+
+                let allClosed = true;
+                for (const depNum of deps) {
+                  if (!(await isIssueClosed(depNum))) {
+                    allClosed = false;
+                    break;
+                  }
+                }
+                if (!allClosed) continue;
+
+                core.info(`Unblocking issue #${issue.number} (all dependencies closed: ${deps.join(', ')})`);
+                try {
+                  await github.rest.issues.removeLabel({
+                    owner,
+                    repo,
+                    issue_number: issue.number,
+                    name: 'Blocked',
+                  });
+                } catch (err) {
+                  if (err.status !== 404) throw err;
+                }
+
+                if (meta) {
+                  const item = await ensureProjectItem(meta, issue.node_id);
+                  if (item && item.status !== 'Done' && item.status !== 'In review') {
+                    await setProjectStatus(meta, item.itemId, 'Ready');
+                    await setProjectDateIfEmpty(meta, item.itemId, meta.startDateFieldId, item.startDate, today);
+                  }
+                }
+
+                const mentions = (issue.assignees || []).map((a) => `@${a.login}`).join(' ');
+                const prefix = mentions ? `${mentions} ` : '';
+                const depList = deps.map((d) => `#${d}`).join(', ');
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  body: `${prefix}Разблокировано автоматически: все зависимости (${depList}) закрыты. Задачу можно брать в работу!`,
+                });
+              }
+            }
+
+            const meta = await getProjectMeta();
+
+            if (context.eventName === 'issues') {
+              const issue = context.payload.issue;
+              const action = context.payload.action;
+              issueStateCache.set(issue.number, issue.state === 'closed');
+
+              if (action === 'closed') {
+                if (meta) {
+                  const item = await ensureProjectItem(meta, issue.node_id);
+                  if (item) {
+                    await setProjectStatus(meta, item.itemId, 'Done');
+                    await setProjectDateIfEmpty(meta, item.itemId, meta.targetDateFieldId, item.targetDate, today);
+                  }
+                }
+                await unblockReadyIssues(meta);
+              } else if (action === 'reopened') {
+                if (meta) {
+                  const isBlocked = (issue.labels || []).some((l) => l.name === 'Blocked');
+                  const item = await ensureProjectItem(meta, issue.node_id);
+                  if (item) {
+                    await setProjectStatus(meta, item.itemId, isBlocked ? 'Backlog' : 'Ready');
+                  }
+                }
+              }
+            } else if (context.eventName === 'pull_request') {
+              const pr = context.payload.pull_request;
+              const action = context.payload.action;
+
+              const linkedNumbers = new Set(parseClosingRefs(pr.body));
+              try {
+                const prQuery = await github.graphql(`
+                  query($owner: String!, $repo: String!, $number: Int!) {
+                    repository(owner: $owner, name: $repo) {
+                      pullRequest(number: $number) {
+                        closingIssuesReferences(first: 20) {
+                          nodes { number }
+                        }
+                      }
+                    }
+                  }
+                `, { owner, repo, number: pr.number });
+                for (const node of prQuery?.repository?.pullRequest?.closingIssuesReferences?.nodes || []) {
+                  linkedNumbers.add(node.number);
+                }
+              } catch (err) {
+                core.warning(`Could not query closingIssuesReferences: ${err.message}`);
+              }
+
+              for (const num of linkedNumbers) {
+                const { data: linkedIssue } = await github.rest.issues.get({
+                  owner,
+                  repo,
+                  issue_number: num,
+                });
+                if (!meta) continue;
+                const item = await ensureProjectItem(meta, linkedIssue.node_id);
+                if (!item) continue;
+
+                if (action === 'closed') {
+                  if (pr.merged) {
+                    await setProjectStatus(meta, item.itemId, 'Done');
+                    await setProjectDateIfEmpty(meta, item.itemId, meta.targetDateFieldId, item.targetDate, today);
+                  } else if (item.status === 'In review' || item.status === 'In progress') {
+                    const isBlocked = (linkedIssue.labels || []).some((l) => l.name === 'Blocked');
+                    await setProjectStatus(meta, item.itemId, isBlocked ? 'Backlog' : 'Ready');
+                  }
+                } else {
+                  const nextStatus = pr.draft ? 'In progress' : 'In review';
+                  if (item.status !== 'Done') {
+                    await setProjectStatus(meta, item.itemId, nextStatus);
+                    await setProjectDateIfEmpty(meta, item.itemId, meta.startDateFieldId, item.startDate, today);
+                  }
+                }
+              }
+            } else if (context.eventName === 'workflow_dispatch') {
+              await unblockReadyIssues(meta);
+            }
