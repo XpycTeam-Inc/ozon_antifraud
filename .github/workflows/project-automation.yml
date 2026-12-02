@@ -192,23 +192,27 @@ jobs:
 
             async function setProjectDateIfEmpty(meta, itemId, fieldId, currentValue, dateStr) {
               if (!hasProjectToken || !meta || !itemId || !fieldId || currentValue) return;
-              await projectGraphql(`
-                mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
-                  updateProjectV2ItemFieldValue(input: {
-                    projectId: $projectId
-                    itemId: $itemId
-                    fieldId: $fieldId
-                    value: { date: $date }
-                  }) {
-                    projectV2Item { id }
+              try {
+                await projectGraphql(`
+                  mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
+                    updateProjectV2ItemFieldValue(input: {
+                      projectId: $projectId
+                      itemId: $itemId
+                      fieldId: $fieldId
+                      value: { date: $date }
+                    }) {
+                      projectV2Item { id }
+                    }
                   }
-                }
-              `, {
-                projectId: meta.projectId,
-                itemId,
-                fieldId,
-                date: dateStr,
-              });
+                `, {
+                  projectId: meta.projectId,
+                  itemId,
+                  fieldId,
+                  date: dateStr,
+                });
+              } catch (err) {
+                core.info(`Skipping date update (Issue-level field or unsupported): ${err.message}`);
+              }
             }
 
             function parseDependsOn(body) {
