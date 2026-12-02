@@ -28,10 +28,8 @@ jobs:
             const { owner, repo } = context.repo;
             const today = new Date().toISOString().slice(0, 10);
 
-            const hasProjectToken = process.env.HAS_PROJECT_TOKEN === 'true';
-            const projectClient = hasProjectToken
-              ? github.getOctokit(process.env.PROJECT_TOKEN)
-              : null;
+            const projectToken = process.env.PROJECT_TOKEN || '';
+            const hasProjectToken = process.env.HAS_PROJECT_TOKEN === 'true' && projectToken.length > 0;
 
             if (!hasProjectToken) {
               core.warning(
@@ -40,59 +38,81 @@ jobs:
               );
             }
 
+            async function projectGraphql(query, variables = {}) {
+              const resp = await fetch('https://api.github.com/graphql', {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${projectToken}`,
+                  'Content-Type': 'application/json',
+                  'User-Agent': 'ozon-antifraud-project-automation',
+                },
+                body: JSON.stringify({ query, variables }),
+              });
+              const payload = await resp.json();
+              if (!resp.ok || payload.errors) {
+                throw new Error(`GraphQL error (${resp.status}): ${JSON.stringify(payload.errors || payload)}`);
+              }
+              return payload.data;
+            }
+
             async function getProjectMeta() {
-              if (!projectClient) return null;
-              const res = await projectClient.graphql(`
-                query($org: String!, $number: Int!) {
-                  organization(login: $org) {
-                    projectV2(number: $number) {
-                      id
-                      fields(first: 50) {
-                        nodes {
-                          ... on ProjectV2Field {
-                            id
-                            name
-                          }
-                          ... on ProjectV2SingleSelectField {
-                            id
-                            name
-                            options {
+              if (!hasProjectToken) return null;
+              try {
+                const res = await projectGraphql(`
+                  query($org: String!, $number: Int!) {
+                    organization(login: $org) {
+                      projectV2(number: $number) {
+                        id
+                        fields(first: 50) {
+                          nodes {
+                            ... on ProjectV2Field {
                               id
                               name
+                            }
+                            ... on ProjectV2SingleSelectField {
+                              id
+                              name
+                              options {
+                                id
+                                name
+                              }
                             }
                           }
                         }
                       }
                     }
                   }
+                `, { org: ORG, number: PROJECT_NUMBER });
+
+                const project = res?.organization?.projectV2;
+                if (!project) return null;
+
+                const statusField = project.fields.nodes.find((f) => f.name === 'Status');
+                const startField = project.fields.nodes.find((f) => f.name === 'Start date');
+                const targetField = project.fields.nodes.find((f) => f.name === 'Target date');
+
+                const statusOptions = {};
+                for (const opt of statusField?.options || []) {
+                  statusOptions[opt.name] = opt.id;
                 }
-              `, { org: ORG, number: PROJECT_NUMBER });
 
-              const project = res?.organization?.projectV2;
-              if (!project) return null;
-
-              const statusField = project.fields.nodes.find((f) => f.name === 'Status');
-              const startField = project.fields.nodes.find((f) => f.name === 'Start date');
-              const targetField = project.fields.nodes.find((f) => f.name === 'Target date');
-
-              const statusOptions = {};
-              for (const opt of statusField?.options || []) {
-                statusOptions[opt.name] = opt.id;
+                return {
+                  projectId: project.id,
+                  statusFieldId: statusField?.id || null,
+                  statusOptions,
+                  startDateFieldId: startField?.id || null,
+                  targetDateFieldId: targetField?.id || null,
+                };
+              } catch (err) {
+                core.warning(`Could not load Project #${PROJECT_NUMBER} metadata: ${err.message}`);
+                return null;
               }
-
-              return {
-                projectId: project.id,
-                statusFieldId: statusField?.id || null,
-                statusOptions,
-                startDateFieldId: startField?.id || null,
-                targetDateFieldId: targetField?.id || null,
-              };
             }
 
             async function ensureProjectItem(meta, issueNodeId) {
-              if (!projectClient || !meta) return null;
+              if (!hasProjectToken || !meta) return null;
 
-              const info = await projectClient.graphql(`
+              const info = await projectGraphql(`
                 query($id: ID!) {
                   node(id: $id) {
                     ... on Issue {
@@ -128,7 +148,7 @@ jobs:
                 };
               }
 
-              const added = await projectClient.graphql(`
+              const added = await projectGraphql(`
                 mutation($projectId: ID!, $contentId: ID!) {
                   addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
                     item { id }
@@ -145,13 +165,13 @@ jobs:
             }
 
             async function setProjectStatus(meta, itemId, statusName) {
-              if (!projectClient || !meta || !itemId || !meta.statusFieldId) return;
+              if (!hasProjectToken || !meta || !itemId || !meta.statusFieldId) return;
               const optionId = meta.statusOptions[statusName];
               if (!optionId) {
                 core.warning(`Status option "${statusName}" not found in Project #${PROJECT_NUMBER}`);
                 return;
               }
-              await projectClient.graphql(`
+              await projectGraphql(`
                 mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
                   updateProjectV2ItemFieldValue(input: {
                     projectId: $projectId
@@ -171,8 +191,8 @@ jobs:
             }
 
             async function setProjectDateIfEmpty(meta, itemId, fieldId, currentValue, dateStr) {
-              if (!projectClient || !meta || !itemId || !fieldId || currentValue) return;
-              await projectClient.graphql(`
+              if (!hasProjectToken || !meta || !itemId || !fieldId || currentValue) return;
+              await projectGraphql(`
                 mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $date: Date!) {
                   updateProjectV2ItemFieldValue(input: {
                     projectId: $projectId
