@@ -86,20 +86,19 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
     else:
         features['days_since_related_ban'] = 9999.0 # Sentinel
         
-    # 14. linked_bad_acc_share
+    # 14. linked_bad_acc_share (только по банам, без scheme_type)
     bad_count = 0
     for l_aid in all_linked:
         has_ban = len(bans[(bans['account_id'] == l_aid) & (bans['banned_at'] < T)]) > 0
-        is_fraud = accounts.loc[accounts['account_id'] == l_aid, 'scheme_type'].str.contains('fraud|repeat|refusal|parcel|empty|other', na=False).any()
-        if has_ban or is_fraud:
+        if has_ban:
             bad_count += 1
     features['linked_bad_acc_share'] = float(bad_count / len(all_linked)) if len(all_linked) > 0 else 0.0
-    
-    # 15, 16. Флаги: устройство/IP ранее использовались фродом
-    fraud_accounts = accounts[accounts['scheme_type'].str.contains('fraud|repeat|refusal|parcel|empty|other', na=False)]['account_id'].unique()
-    fraud_ips = ip_events[(ip_events['account_id'].isin(fraud_accounts)) & (ip_events['event_time'] < T)]['ip_hash'].unique()
-    fraud_devs = dev_events[(dev_events['account_id'].isin(fraud_accounts)) & (dev_events['event_time'] < T)]['device_hash'].unique()
-    
+
+    # 15, 16. Флаги: устройство/IP ранее использовались фродом (только по банам)
+    banned_accounts = bans[bans['banned_at'] < T]['account_id'].unique()
+    fraud_ips = ip_events[(ip_events['account_id'].isin(banned_accounts)) & (ip_events['event_time'] < T)]['ip_hash'].unique()
+    fraud_devs = dev_events[(dev_events['account_id'].isin(banned_accounts)) & (dev_events['event_time'] < T)]['device_hash'].unique()
+
     features['ip_previously_used_by_fraud'] = 1 if len(set(my_ips) & set(fraud_ips)) > 0 else 0
     features['device_previously_used_by_fraud'] = 1 if len(set(my_devs) & set(fraud_devs)) > 0 else 0
     
@@ -138,3 +137,26 @@ def compute_all_features(orders, accounts, ip_events, dev_events, bans, pvz_case
         features_list.append(features)
     
     return pd.DataFrame(features_list)
+
+# 19 канонических признаков из Feature Contract v1.1
+FEATURE_COLUMNS = [
+    "account_age_days",
+    "order_count_before_order",
+    "buyout_rate_smoothed",
+    "refusal_at_opening_rate_90d",
+    "empty_parcel_client_fault_count_180d",
+    "substitution_client_fault_count_180d",
+    "pvz_fault_client_rate",
+    "ban_count_self",
+    "days_since_own_ban",
+    "related_accounts_count_ip_30d",
+    "related_accounts_count_device_30d",
+    "related_bans_count",
+    "days_since_related_ban",
+    "linked_bad_acc_share",
+    "device_previously_used_by_fraud",
+    "ip_previously_used_by_fraud",
+    "product_rarity_score",
+    "variant_rarity_score",
+    "same_product_or_variant_after_related_ban",
+]

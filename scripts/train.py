@@ -27,29 +27,7 @@ from src.models.train import (
 )
 from src.models.evaluate import save_metrics_report
 from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, NUM_CLASSES
-
-# 19 канонических признаков из контракта v1.1
-FEATURE_COLUMNS = [
-    "account_age_days",
-    "order_count_before_order",
-    "buyout_rate_smoothed",
-    "refusal_at_opening_rate_90d",
-    "empty_parcel_client_fault_count_180d",
-    "substitution_client_fault_count_180d",
-    "pvz_fault_client_rate",
-    "ban_count_self",
-    "days_since_own_ban",
-    "related_accounts_count_ip_30d",
-    "related_accounts_count_device_30d",
-    "related_bans_count",
-    "days_since_related_ban",
-    "linked_bad_acc_share",
-    "device_previously_used_by_fraud",
-    "ip_previously_used_by_fraud",
-    "product_rarity_score",
-    "variant_rarity_score",
-    "same_product_or_variant_after_related_ban",
-]
+from src.data.feature_engineering import FEATURE_COLUMNS
 
 DATE_COLUMN = "created_at"
 
@@ -67,7 +45,7 @@ def load_data(n_samples: int = 1000) -> pd.DataFrame:
         return df
     else:
         print("Parquet not found, generating synthetic data (DE generator)...")
-        from src.synthetic_generator import generate_synthetic_data
+        from src.data.synthetic_generator import generate_synthetic_data
         from src.data.feature_engineering import compute_all_features
 
         accounts, orders, ip_events, dev_events, bans, pvz_cases = generate_synthetic_data(n_samples)
@@ -162,3 +140,18 @@ def main(model_config_path: str):
         model_type,
         params,
     )
+
+    print("\n" + "=" * 60)
+    print("Training complete")
+    print("=" * 60)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Train multiclass model")
+    parser.add_argument(
+        "--config",
+        default="configs/model_lr.yaml",
+        help="Path to model config YAML",
+    )
+    args = parser.parse_args()
+    main(args.config)
