@@ -13,21 +13,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import json
 import argparse
-import pandas as pd
-import numpy as np
 
-from src.models.train import (
-    time_split,
-    load_model_config,
-    train_model,
-    evaluate_model,
-    save_model,
-)
-from src.models.evaluate import save_metrics_report
-from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, NUM_CLASSES
+import pandas as pd
+
 from src.data.feature_engineering import FEATURE_COLUMNS
+from src.models.class_mapping import LABEL_COLUMN, NUM_CLASSES
+from src.models.evaluate import save_metrics_report
+from src.models.train import (
+    evaluate_model,
+    load_model_config,
+    save_model,
+    time_split,
+    train_model,
+)
 
 DATE_COLUMN = "created_at"
 
@@ -45,8 +44,8 @@ def load_data(n_samples: int = 1000) -> pd.DataFrame:
         return df
     else:
         print("Parquet not found, generating synthetic data (DE generator)...")
-        from src.data.synthetic_generator import generate_synthetic_data
         from src.data.feature_engineering import compute_all_features
+        from src.data.synthetic_generator import generate_synthetic_data
 
         accounts, orders, ip_events, dev_events, bans, pvz_cases = generate_synthetic_data(n_samples)
 

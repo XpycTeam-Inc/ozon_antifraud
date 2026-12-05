@@ -1,5 +1,6 @@
-import pandas as pd
 import numpy as np
+import pandas as pd
+
 
 def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_events, bans, pvz_cases):
     """Расчёт 19 признаков строго по Feature Contract v1.1"""
@@ -37,7 +38,7 @@ def calculate_pit_features(order_row, accounts, orders_hist, ip_events, dev_even
     
     total_cases = len(hist_cases)
     client_cases = len(hist_cases[hist_cases['fault_side'] == 'client'])
-    refusal_cases = len(hist_cases[hist_cases['case_type'] == 'refusal'])
+    len(hist_cases[hist_cases['case_type'] == 'refusal'])
     
     # 4. refusal_at_opening_rate_90d
     T_90 = T - pd.Timedelta(days=90)

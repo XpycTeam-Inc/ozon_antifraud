@@ -1,7 +1,9 @@
-import pandas as pd
-import numpy as np
-from datetime import datetime, timedelta
 import hashlib
+from datetime import datetime, timedelta
+
+import numpy as np
+import pandas as pd
+
 
 def generate_synthetic_data(n_samples=1000):
     """
@@ -86,10 +88,9 @@ def generate_synthetic_data(n_samples=1000):
                     status = 'returned'
                     fault_side = 'pvz'  # Вина ПВЗ
                     case_type = 'empty_parcel'
-            elif scheme == 'other_fraud':
-                if np.random.random() < 0.6:
-                    status = 'returned'
-                    fault_side = 'seller'
+            elif scheme == 'other_fraud' and np.random.random() < 0.6:
+                status = 'returned'
+                fault_side = 'seller'
             
             orders.append({
                 'order_id': oid, 
