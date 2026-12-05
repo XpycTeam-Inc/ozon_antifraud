@@ -3,20 +3,18 @@
 Ограничения: time split (не random), multiclass (не binary), без SMOTE.
 """
 
-from typing import Tuple, Dict, Any
 from pathlib import Path
+from typing import Any
 
-import pandas as pd
-import numpy as np
-import yaml
 import joblib
-from sklearn.linear_model import LogisticRegression
+import pandas as pd
+import yaml
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.preprocessing import LabelEncoder
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import classification_report, precision_score
+from sklearn.preprocessing import LabelEncoder
 
-from src.models.class_mapping import CLASS_MAPPING, LABEL_COLUMN, DATE_COLUMN
-from src.data.feature_engineering import FEATURE_COLUMNS
+from src.models.class_mapping import CLASS_MAPPING, DATE_COLUMN
 
 
 def time_split(
@@ -24,7 +22,7 @@ def time_split(
     date_column: str = DATE_COLUMN,
     train_ratio: float = 0.7,
     val_ratio: float = 0.15,
-) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Разбиение по времени: train -> val -> test. Без shuffle."""
     df = df.sort_values(date_column).reset_index(drop=True)
     n = len(df)
@@ -33,13 +31,13 @@ def time_split(
     return df.iloc[:train_end], df.iloc[train_end:val_end], df.iloc[val_end:]
 
 
-def load_model_config(config_path: str) -> Dict[str, Any]:
+def load_model_config(config_path: str) -> dict[str, Any]:
     """Загрузка конфига модели из YAML."""
     with open(config_path, "r") as f:
         return yaml.safe_load(f)
 
 
-def create_model(model_type: str, params: Dict[str, Any]):
+def create_model(model_type: str, params: dict[str, Any]):
     """Создание модели по типу и параметрам из конфига."""
     if model_type == "logistic_regression":
         return LogisticRegression(
@@ -75,8 +73,8 @@ def train_model(
     X_train: pd.DataFrame,
     y_train: pd.Series,
     model_type: str,
-    params: Dict[str, Any],
-) -> Tuple[object, LabelEncoder]:
+    params: dict[str, Any],
+) -> tuple[object, LabelEncoder]:
     """Обучение модели. Возвращает (model, label_encoder)."""
     le = LabelEncoder()
     le.fit(list(CLASS_MAPPING.values()))
@@ -92,7 +90,7 @@ def evaluate_model(
     le: LabelEncoder,
     X: pd.DataFrame,
     y: pd.Series,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Оценка модели. Главная метрика — macro precision."""
     y_encoded = le.transform(y)
     y_pred_encoded = model.predict(X)

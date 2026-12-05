@@ -3,9 +3,8 @@
 Используется в API для выбора актуальной версии.
 """
 
-from typing import Optional, Dict
-from pathlib import Path
 import json
+from pathlib import Path
 
 import joblib
 
@@ -23,7 +22,7 @@ class ModelRegistry:
                 for p in self.models_dir.glob("*.joblib")
                 if "label_encoder" not in p.name]
 
-    def get_best_model_name(self, metric: str = "macro_precision") -> Optional[str]:
+    def get_best_model_name(self, metric: str = "macro_precision") -> str | None:
         """Имя модели с лучшей метрикой."""
         best_name = None
         best_value = -1.0
@@ -38,7 +37,7 @@ class ModelRegistry:
 
         return best_name
 
-    def load_best(self, metric: str = "macro_precision") -> Dict:
+    def load_best(self, metric: str = "macro_precision") -> dict:
         """Загрузить лучшую модель и энкодер."""
         name = self.get_best_model_name(metric)
         if name is None:

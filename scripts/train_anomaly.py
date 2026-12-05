@@ -11,9 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import numpy as np
 import pandas as pd
 
+from src.data.feature_engineering import compute_features
 from src.models.anomaly import AnomalyDetector
 from src.models.class_mapping import LABEL_COLUMN
-from src.data.feature_engineering import compute_features
 
 
 def generate_normal_data(n_samples: int = 3000) -> pd.DataFrame:
@@ -87,3 +87,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
+
