@@ -7,6 +7,7 @@
 """
 
 import joblib
+import numpy as np
 import pandas as pd
 
 from src.core.versions import CLASS_MAPPING_VERSION, FEATURE_VERSION, MODEL_VERSION
@@ -52,21 +53,27 @@ class ModelPredictor:
 
             # Логика decision и scheme_type
             threshold = 0.7
-            if label == "normal" or fraud_probability < threshold:
+            if fraud_probability < threshold:
                 decision = "pass"
                 priority = "none"
                 final_scheme = None
                 reasons = []
             else:
                 decision = "review"
-                priority = PRIORITY_MAPPING.get(label, "low")
-                final_scheme = label
+                # КОНТРАКТ: scheme_type = argmax среди 5 fraud-классов (исключая normal)
+                fraud_classes = [cls for cls in self.class_names if cls != "normal"]
+                fraud_indices = [self.class_names.index(cls) for cls in fraud_classes]
+                fraud_probs = [proba[i, idx] for idx in fraud_indices]
+                best_fraud_idx = int(np.argmax(fraud_probs))
+                final_scheme = fraud_classes[best_fraud_idx]
+                
+                priority = PRIORITY_MAPPING.get(final_scheme, "low")
                 reasons = [
                     {
                         "feature": "ml_multiclass",
                         "value": round(fraud_probability, 4),
                         "norm": f"< {threshold}",
-                        "explanation": SCHEME_DESCRIPTIONS.get(label, ""),
+                        "explanation": SCHEME_DESCRIPTIONS.get(final_scheme, ""),
                     }
                 ]
 
