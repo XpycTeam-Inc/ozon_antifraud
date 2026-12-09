@@ -94,7 +94,7 @@ def predict(req: schemas.PredictRequest):
             response_data.update({
                 "decision": schemas.Decision.REVIEW,
                 "source": schemas.Source.ML,
-                "priority": schemas.Priority.MEDIUM,
+                "priority": schemas.Priority(ml_res.get("priority") or "low"),
                 "scheme_type": ml_res["scheme_type"],
                 "probability": ml_res["probability"],
                 "reasons": ml_res["reasons"]
