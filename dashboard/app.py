@@ -1,24 +1,64 @@
 import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import requests
 import streamlit as st
+
+from dashboard.components.orders_table import render_orders_table
+from dashboard.components.review_form import render_review_form
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
 
 st.set_page_config(page_title="OZON Antifraud", layout="wide")
 
-st.title("OZON Antifraud")
-st.caption("Очередь ревью заказов и разметка. Страницы очереди и ревью подключаются следующим шагом.")
 
-st.subheader("API")
-try:
-    health = requests.get(f"{API_URL}/health", timeout=3)
-    health.raise_for_status()
-    data = health.json()
-    st.success(f"API доступен: {data.get('status', 'ok')}")
-    st.caption(
-        f"model={data.get('model_version')} · features={data.get('feature_version')} "
-        f"· classes={data.get('class_mapping_version')}"
-    )
-except requests.RequestException as exc:
-    st.error(f"API недоступен ({API_URL}): {exc}")
+def fetch_json(path: str):
+    try:
+        response = requests.get(f"{API_URL}{path}", timeout=3)
+        response.raise_for_status()
+        return response.json()
+    except requests.RequestException as exc:
+        st.error(f"API недоступен ({API_URL}{path}): {exc}")
+        return None
+
+
+def render_queue_page() -> list[dict]:
+    st.header("Очередь ревью")
+    orders = fetch_json("/queue") or []
+    render_orders_table(orders)
+    return orders
+
+
+def render_review_page(orders: list[dict]) -> None:
+    st.header("Разметка заказа")
+    order_ids = [order["order_id"] for order in orders if order.get("order_id")]
+    if order_ids:
+        order_id = st.selectbox("Заказ из очереди", order_ids)
+    else:
+        order_id = st.text_input("order_id")
+    if order_id:
+        render_review_form(API_URL, order_id)
+
+    with st.expander("История разметки"):
+        history = fetch_json("/review/history") or []
+        if history:
+            st.dataframe(history, use_container_width=True, hide_index=True)
+        else:
+            st.caption("Пока пусто.")
+
+
+def main() -> None:
+    st.title("OZON Antifraud")
+
+    page = st.sidebar.radio("Страница", ["Очередь", "Разметка"])
+    if page == "Очередь":
+        render_queue_page()
+    else:
+        render_review_page(fetch_json("/queue") or [])
+
+
+if __name__ == "__main__":
+    main()
