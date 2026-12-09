@@ -51,10 +51,15 @@ class AnomalyDetector:
         return detector
 
     def to_api_response(self, X) -> dict:
-        """Формат ответа для API: anomaly_score и is_anomaly."""
-        scores = self.score_samples(X)
+        """Формат ответа для API: anomaly_score в [0, 1] и is_anomaly."""
+        raw_scores = self.model.decision_function(X)
+        # decision_function возвращает отрицательные для аномалий
+        # Нормализуем через сигмоиду: anomaly_score = 1 / (1 + exp(score))
+        # Больше score = более аномально
+        anomaly_scores = 1 / (1 + np.exp(raw_scores))
+        
         preds = self.predict(X)
         return {
-            "anomaly_score": float(np.mean(scores)),
+            "anomaly_score": float(np.mean(anomaly_scores)),
             "is_anomaly": bool(preds[0] == -1),
         }

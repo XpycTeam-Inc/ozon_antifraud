@@ -201,3 +201,20 @@ def test_predict_ml_falls_back_on_feature_count_mismatch(tmp_path, monkeypatch):
     res = predict_module.predict_ml({FEATURE_COLUMNS[0]: 1})
 
     assert res == predict_module._mock_ml_response()
+
+def test_model_predictor_argmax_among_fraud_classes(tmp_path):
+    """При fraud_probability >= threshold, scheme_type = argmax среди fraud-классов."""
+    # normal=0.2, repeat_after_ban=0.3, empty_parcel=0.5 → argmax по fraud = empty_parcel
+    model_path, le_path = _save_dummy_artifacts(
+        tmp_path,
+        {"normal": 0.2, "repeat_after_ban": 0.3, "empty_parcel": 0.5},
+    )
+    predictor = predict_module.ModelPredictor(str(model_path), str(le_path))
+    X = pd.DataFrame([{col: 1.0 for col in FEATURE_COLUMNS}])
+
+    res = predictor.predict_single(X)
+
+    assert res["decision"] == "review"
+    assert res["probability"] == pytest.approx(0.8)  # 1 - 0.2
+    assert res["scheme_type"] == "empty_parcel"  # argmax среди fraud, не repeat_after_ban
+    assert res["priority"] == "medium"
