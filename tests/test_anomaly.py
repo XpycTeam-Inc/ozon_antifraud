@@ -48,6 +48,32 @@ def test_anomaly_detector_not_fitted():
     """Необученный детектор должен вызывать ошибку."""
     detector = AnomalyDetector()
     X = np.random.randn(5, 5)
-    
+
     with pytest.raises(RuntimeError, match="not fitted"):
         detector.predict(X)
+
+
+def test_predict_returns_only_minus_one_or_one(fitted_detector):
+    rng = np.random.default_rng(7)
+    predictions = fitted_detector.predict(rng.standard_normal((50, 5)))
+    assert set(np.unique(predictions)) <= {-1, 1}
+
+
+def test_api_response_for_single_row_is_consistent(fitted_detector):
+    """Для одной строки is_anomaly совпадает с predict, скор уже нормализован."""
+    rng = np.random.default_rng(11)
+    for _ in range(20):
+        row = rng.standard_normal((1, 5))
+        response = fitted_detector.to_api_response(row)
+        assert response["is_anomaly"] == bool(fitted_detector.predict(row)[0] == -1)
+        assert 0 <= response["anomaly_score"] <= 1
+
+
+def test_detector_response_has_no_scheme_type(fitted_detector):
+    """Детектор схему не выдумывает: в ответе только скор и флаг.
+
+    scheme_type=null при source='anomaly' выставляет уже API-слой при сборке
+    ответа, сам детектор тип схемы не возвращает в принципе.
+    """
+    response = fitted_detector.to_api_response(np.zeros((1, 5)))
+    assert set(response) == {"anomaly_score", "is_anomaly"}
