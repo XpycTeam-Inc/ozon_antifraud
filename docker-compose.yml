@@ -6,9 +6,9 @@ services:
     ports:
       - "8000:8000"
     volumes:
-      - ./src:/app/src
-      - ./configs:/app/configs
-      - ./artifacts:/app/artifacts:ro
+      - ./src:/app/src:z
+      - ./configs:/app/configs:z
+      - ./artifacts:/app/artifacts:ro,z
     environment:
       - PYTHONPATH=/app
     command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000 --reload
@@ -19,8 +19,8 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - ./dashboard:/app/dashboard
-      - ./artifacts:/app/artifacts:ro
+      - ./dashboard:/app/dashboard:z
+      - ./artifacts:/app/artifacts:ro,z
     environment:
       - PYTHONPATH=/app
       - API_URL=http://api:8000
