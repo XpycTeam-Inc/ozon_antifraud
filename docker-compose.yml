@@ -19,6 +19,7 @@ services:
       - "8501:8501"
     volumes:
       - ./dashboard:/app/dashboard
+      - ./artifacts:/app/artifacts:ro
     environment:
       - PYTHONPATH=/app
       - API_URL=http://api:8000

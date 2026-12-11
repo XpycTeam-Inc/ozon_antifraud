@@ -7,10 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import requests
 import streamlit as st
 
+from dashboard.components.metrics_panel import render_metrics_panel
 from dashboard.components.orders_table import render_orders_table
 from dashboard.components.review_form import render_review_form
 
 API_URL = os.getenv("API_URL", "http://localhost:8000")
+METRICS_DIR = os.getenv("METRICS_DIR", "artifacts/metrics")
 
 st.set_page_config(page_title="OZON Antifraud", layout="wide")
 
@@ -53,11 +55,13 @@ def render_review_page(orders: list[dict]) -> None:
 def main() -> None:
     st.title("OZON Antifraud")
 
-    page = st.sidebar.radio("Страница", ["Очередь", "Разметка"])
+    page = st.sidebar.radio("Страница", ["Очередь", "Разметка", "Метрики"])
     if page == "Очередь":
         render_queue_page()
-    else:
+    elif page == "Разметка":
         render_review_page(fetch_json("/queue") or [])
+    else:
+        render_metrics_panel(METRICS_DIR)
 
 
 if __name__ == "__main__":
