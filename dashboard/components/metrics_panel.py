@@ -8,6 +8,7 @@ from dashboard.components.charts import (
     find_precision_at_k,
     model_comparison_data,
     per_class_precision_data,
+    top_schemes_data,
 )
 
 
@@ -27,8 +28,27 @@ def _fmt(value) -> str:
     return f"{value:.4f}" if isinstance(value, (int, float)) else "—"
 
 
-def render_metrics_panel(metrics_dir: str | None = None) -> None:
+def _render_tops(ops_metrics: dict | None) -> None:
+    st.subheader("Топы по очереди")
+    if not ops_metrics:
+        st.caption("Топы недоступны: API /metrics не ответил.")
+        return
+    top_schemes = ops_metrics.get("top_schemes") or {}
+    if top_schemes:
+        st.bar_chart(top_schemes_data(top_schemes))
+    else:
+        st.caption("Топ схем пуст.")
+    top_reasons = ops_metrics.get("top_reasons") or []
+    if top_reasons:
+        st.write("Частые причины:")
+        for reason in top_reasons:
+            st.markdown(f"- `{reason}`")
+
+
+def render_metrics_panel(metrics_dir: str | None = None, ops_metrics: dict | None = None) -> None:
     st.header("Метрики модели")
+
+    _render_tops(ops_metrics)
 
     reports = load_metrics_reports(metrics_dir)
     if not reports:
