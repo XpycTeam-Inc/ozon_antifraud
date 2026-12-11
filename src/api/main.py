@@ -3,12 +3,20 @@ import sqlite3
 import time
 from datetime import datetime, timezone
 
+import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
 
 from src.api import schemas
-from src.api.dependencies import class_mapping_version, load_artifacts
+from src.api.dependencies import (
+    class_mapping_version,
+    compute_order_features,
+    get_anomaly_detector,
+    get_model_predictor,
+    load_artifacts,
+)
 from src.api.logging import setup_logging
 from src.config import settings
+from src.data.feature_engineering import FEATURE_COLUMNS
 from src.models.predict import predict_ml
 from src.rules.engine import evaluate_rules
 
@@ -56,15 +64,24 @@ def health():
 def predict(req: schemas.PredictRequest):
     logger.info(f"Predict request: {req.order_id}")
     try:
-        features = {"has_prior_ban": False} # TODO: Заменить на Рому
+        features = compute_order_features(req.order_id)
         if features is None:
             raise HTTPException(status_code=404, detail="Order not found")
 
+        feature_row = pd.DataFrame([{col: features.get(col, 0.0) for col in FEATURE_COLUMNS}])
+
         rule_res = evaluate_rules(features)
-        ml_res = predict_ml(features)
-        
-        anomaly_score = 0.1
-        anomaly_fired = anomaly_score > 0.8
+
+        predictor = get_model_predictor()
+        if predictor is not None:
+            ml_res = predictor.predict_single(feature_row)
+        else:
+            # Артефактов модели в окружении ещё нет — mock fallback на 6 вероятностей.
+            ml_res = predict_ml(features)
+
+        anomaly_res = get_anomaly_detector().to_api_response(feature_row)
+        anomaly_score = anomaly_res["anomaly_score"]
+        anomaly_fired = anomaly_res["is_anomaly"]
 
         response_data = {
             "order_id": req.order_id,

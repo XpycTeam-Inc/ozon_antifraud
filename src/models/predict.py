@@ -116,6 +116,11 @@ def _get_predictor() -> ModelPredictor | None:
     return _PREDICTOR_CACHE
 
 
+def get_predictor() -> ModelPredictor | None:
+    """Публичный доступ к лучшей модели для API-зависимостей (None, пока артефактов нет)."""
+    return _get_predictor()
+
+
 def _mock_ml_response() -> dict:
     """Fallback-ответ с 6 классами, пока модель не обучена."""
     class_probs = {
