@@ -1,0 +1,24 @@
+name: Branch & Task Guards
+
+on:
+  pull_request: # Срабатывает на любой PR в любую ветку
+
+jobs:
+  # 1. Жесткий охранник для main: пускаем только ветку dev
+  guard-main-branch:
+    if: github.base_ref == 'main' && github.head_ref != 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Block direct PR to main
+        run: |
+          echo "❌ Ошибка: Прямые PR в 'main' запрещены! Сначала влейте '${{ github.head_ref }}' в 'dev'."
+          exit 1
+
+  # 2. Проверка конкретной задачи (сработает, только когда PR направят в dev)
+  check-docs-contracts:
+    if: github.head_ref == 'docs/contracts' && github.base_ref == 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+      # ... ваши проверки файлов, кодировки и версий ...
