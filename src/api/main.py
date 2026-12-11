@@ -2,6 +2,7 @@ import logging
 import sqlite3
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request
@@ -28,6 +29,9 @@ app = FastAPI(title="Ozon Antifraud API", version="v0.1")
 @app.on_event("startup")
 def startup_event():
     load_artifacts()
+    # В Docker-образе каталога data/ нет (в образ копируются только src и configs),
+    # без этого sqlite падает на старте с "unable to open database file".
+    Path("data/reviews").mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect("data/reviews/reviews.db")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS reviews (
