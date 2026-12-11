@@ -7,6 +7,7 @@
 """
 
 import json
+import logging
 from pathlib import Path
 
 import joblib
@@ -21,6 +22,8 @@ from src.models.class_mapping import (
     SCHEME_DESCRIPTIONS,
 )
 from src.models.model_registry import ModelRegistry
+
+logger = logging.getLogger(__name__)
 
 _PREDICTOR_CACHE: "ModelPredictor | None" = None
 
@@ -89,14 +92,9 @@ class ModelPredictor:
                 final_scheme = fraud_classes[best_fraud_idx]
                 
                 priority = PRIORITY_MAPPING.get(final_scheme, "low")
-                reasons = [
-                    {
-                        "feature": "ml_multiclass",
-                        "value": round(fraud_probability, 4),
-                        "norm": f"< {threshold}",
-                        "explanation": SCHEME_DESCRIPTIONS.get(final_scheme, ""),
-                    }
-                ]
+                reasons = self._review_reasons(
+                    i, X, final_scheme, fraud_probability, threshold
+                )
 
             results.append({
                 "decision": decision,
@@ -115,6 +113,38 @@ class ModelPredictor:
     def predict_single(self, x: pd.DataFrame) -> dict:
         """Предсказание для одного заказа."""
         return self.predict(x)[0]
+
+    def _review_reasons(
+        self, row_index: int, X: pd.DataFrame, scheme_type: str, fraud_probability: float, threshold: float
+    ) -> list[dict]:
+        """Причины review: SHAP по предсказанному fraud-классу, fallback — контрактная заглушка.
+
+        SHAP применим не ко всем моделям из реестра (например, для линейной
+        нужен background, которого у инференса нет), поэтому любая ошибка
+        объяснялки откатывается на прежнюю причину ml_multiclass, а не
+        роняет предсказание.
+        """
+        try:
+            explainer = self.__dict__.get("_shap_explainer")
+            if explainer is None and "_shap_explainer" not in self.__dict__:
+                from src.explanations.shap_explainer import ShapExplainer
+
+                explainer = ShapExplainer(self.model, self.class_names)
+                self._shap_explainer = explainer
+            if explainer is not None:
+                reasons = explainer.explain_row(X.iloc[[row_index]], scheme_type)
+                if reasons:
+                    return reasons
+        except Exception as exc:  # noqa: BLE001 — любой сбой SHAP откатывается на заглушку
+            logger.warning("SHAP-объяснение недоступно, fallback на ml_multiclass: %s", exc)
+        return [
+            {
+                "feature": "ml_multiclass",
+                "value": round(fraud_probability, 4),
+                "norm": f"< {threshold}",
+                "explanation": SCHEME_DESCRIPTIONS.get(scheme_type, ""),
+            }
+        ]
 
 
 def _get_predictor() -> ModelPredictor | None:
