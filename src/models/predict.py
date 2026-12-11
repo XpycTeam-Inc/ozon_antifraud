@@ -6,6 +6,9 @@
 - Возвращает версии артефактов
 """
 
+import json
+from pathlib import Path
+
 import joblib
 import numpy as np
 import pandas as pd
@@ -21,6 +24,23 @@ from src.models.model_registry import ModelRegistry
 
 _PREDICTOR_CACHE: "ModelPredictor | None" = None
 
+DEFAULT_THRESHOLD = 0.7
+THRESHOLD_PATH = Path("artifacts/metrics/threshold.json")
+
+
+def load_threshold(path: Path = THRESHOLD_PATH) -> float:
+    """Порог review из artifacts/metrics/threshold.json (калибровка #31).
+
+    Файла нет или он битый — прежний дефолт 0.7, чтобы инференс не падал
+    в окружении без обученных артефактов.
+    """
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        value = float(data["threshold"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return DEFAULT_THRESHOLD
+    return value if 0 <= value <= 1 else DEFAULT_THRESHOLD
+
 
 class ModelPredictor:
     """Обёртка над моделью для инференса."""
@@ -29,6 +49,7 @@ class ModelPredictor:
         self.model = joblib.load(model_path)
         self.le = joblib.load(le_path)
         self.class_names = list(self.le.classes_)
+        self.threshold = load_threshold()
 
     def predict(self, X: pd.DataFrame) -> list[dict]:
         """
@@ -51,8 +72,8 @@ class ModelPredictor:
                 for j, cls in enumerate(self.class_names)
             }
 
-            # Логика decision и scheme_type
-            threshold = 0.7
+            # Логика decision и scheme_type; порог — из threshold.json (#31)
+            threshold = self.threshold if "threshold" in self.__dict__ else load_threshold()
             if fraud_probability < threshold:
                 decision = "pass"
                 priority = "none"

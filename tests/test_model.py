@@ -77,7 +77,8 @@ def reset_predictor_cache(monkeypatch):
     monkeypatch.setattr(predict_module, "_PREDICTOR_CACHE", None)
 
 
-def test_model_predictor_pass_and_single(tmp_path):
+def test_model_predictor_pass_and_single(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # без threshold.json рядом — работает дефолт 0.7
     model_path, le_path = _save_dummy_artifacts(
         tmp_path,
         {"normal": 0.85, "empty_parcel": 0.05, "other_fraud": 0.10},
@@ -101,7 +102,8 @@ def test_model_predictor_pass_and_single(tmp_path):
     assert "class_mapping_version" in single_res
 
 
-def test_model_predictor_review_populates_reasons(tmp_path):
+def test_model_predictor_review_populates_reasons(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     model_path, le_path = _save_dummy_artifacts(
         tmp_path,
         {"normal": 0.10, "repeat_after_ban": 0.90},
@@ -123,7 +125,8 @@ def test_model_predictor_review_populates_reasons(tmp_path):
     assert reason["explanation"]
 
 
-def test_model_predictor_below_threshold_returns_pass(tmp_path):
+def test_model_predictor_below_threshold_returns_pass(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     # Даже если argmax не normal, при 1 - P(normal) < 0.7 решение должно быть pass
     model_path, le_path = _save_dummy_artifacts(
         tmp_path,
@@ -202,7 +205,8 @@ def test_predict_ml_falls_back_on_feature_count_mismatch(tmp_path, monkeypatch):
 
     assert res == predict_module._mock_ml_response()
 
-def test_model_predictor_argmax_among_fraud_classes(tmp_path):
+def test_model_predictor_argmax_among_fraud_classes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     """При fraud_probability >= threshold, scheme_type = argmax среди fraud-классов."""
     # normal=0.2, repeat_after_ban=0.3, empty_parcel=0.5 → argmax по fraud = empty_parcel
     model_path, le_path = _save_dummy_artifacts(
