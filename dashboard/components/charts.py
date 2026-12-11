@@ -38,3 +38,17 @@ def find_precision_at_k(metrics: dict) -> float | None:
         if key in metrics and metrics[key] is not None:
             return float(metrics[key])
     return None
+
+
+def top_schemes_data(top_schemes: dict) -> pd.DataFrame:
+    """Топ схем из /metrics: сортировка по убыванию количества."""
+    items = sorted(top_schemes.items(), key=lambda item: -item[1])
+    return pd.DataFrame(
+        {"count": [count for _, count in items]},
+        index=[name for name, _ in items],
+    )
+
+
+def anomaly_without_scheme(prediction: dict) -> bool:
+    """Сработал только anomaly-слой: тип схемы не определён."""
+    return prediction.get("source") == "anomaly" and prediction.get("scheme_type") is None
